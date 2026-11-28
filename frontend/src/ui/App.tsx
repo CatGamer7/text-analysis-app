@@ -1,6 +1,52 @@
 import { useEffect, useRef, useState } from 'react'
 
-const MODELS = ['Модель 1', 'Модель 2', 'Модель 3', 'Модель 4', 'Модель 5', 'Модель 6']
+interface Model {
+  id: string
+  title: string
+  description: string
+  image: string
+  example: {
+    text: string
+    resultLabel: string
+    result: string
+  }
+}
+
+const MODELS: Model[] = [
+  {
+    id: 'sentiment',
+    title: 'Анализ тональности',
+    description: 'Определяет эмоциональную окраску текста: положительную, отрицательную или нейтральную',
+    image: '/models/sentiment.png',
+    example: {
+      text: '«Мне нравится дистанционное обучение. Теперь проще совмещать учебу с работой»',
+      resultLabel: 'Тональность текста',
+      result: 'Положительная',
+    },
+  },
+  {
+    id: 'ner',
+    title: 'Имена и названия в тексте',
+    description: 'Находит упоминания людей, организации и географицеских объектов',
+    image: '/models/ner.png',
+    example: {
+      text: '«Анна Петрова представила результаты исследования в МГУ в Москве»',
+      resultLabel: 'Найденные имена и названия',
+      result: 'Анна Петрова, МГУ, Москва',
+    },
+  },
+  {
+    id: 'emotion',
+    title: 'Анализ эмоций',
+    description: 'Определяет выраженные в тексте эмоции, например радость, грусть, страх или гнев',
+    image: '/models/emotion.png',
+    example: {
+      text: '«Мне тревожно перед экзаменом, но я рад, что скоро всё закончится»',
+      resultLabel: 'Найденные эмоции',
+      result: 'Тревога, Радость',
+    },
+  },
+]
 
 const RESULT_CARDS = ['Основные темы', 'Тональность', 'Ключевые цитаты', 'Связи между темами', 'Частотность упоминаний']
 
@@ -23,7 +69,11 @@ interface Analysis {
 }
 
 function App() {
-  const [model, setModel] = useState('')
+  const [limitMessage, setLimitMessage] = useState('')
+  const [errorMessage, setErrorMessage] = useState('')
+  const CHAR_LIMIT = 10000
+  const [expandedModels, setExpandedModels] = useState<string[]>([])
+  const [selectedModel, setSelectedModel] = useState<Model | null>(null)
   const [mode, setMode] = useState<Mode>('text')
   const [text, setText] = useState('')
   const [file, setFile] = useState<UploadedFile | null>(null)
@@ -36,7 +86,7 @@ function App() {
 
   const isLoading = file !== null && !file.failed && progress < 100
   const isLoaded = file !== null && !file.failed && progress === 100
-  const canRun = mode === 'text' ? text.trim() !== '' : isLoaded
+  const canRun = selectedModel !== null && (mode === 'text' ? text.trim() !== '' : isLoaded)
 
   // Имитация загрузки файла
   useEffect(() => {
@@ -55,12 +105,23 @@ function App() {
   }
 
   function handleRun() {
+    if (mode === 'text' && text.trim() === ''){
+      setErrorMessage('Введите текст для анализа')
+      return
+    }
+
+    if (!selectedModel) {
+      setErrorMessage('Выберите модель')
+      return
+    }
+    setErrorMessage('')
+
     const id = currentId ?? Date.now()
     const entry: Analysis = {
       id,
-      title: mode === 'text' ? text.trim() : (file?.name ?? ''),
+      title: mode === 'text' ? text.trim().slice(0, 40) : (file?.name ?? ''),
       time: new Date().toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' }),
-      model,
+      model: selectedModel?.title ?? '',
       mode,
       text,
       file,
@@ -75,8 +136,11 @@ function App() {
   }
 
   function handleNewAnalysis() {
+    setErrorMessage('')
+    setLimitMessage('')
     setCurrentId(null)
-    setModel('')
+    setSelectedModel(null)
+    setExpandedModels([])
     setMode('text')
     setText('')
     setFile(null)
@@ -85,8 +149,11 @@ function App() {
   }
 
   function handleOpenAnalysis(item: Analysis) {
+    setErrorMessage('')
+    setLimitMessage('')
     setCurrentId(item.id)
-    setModel(item.model)
+    const foundModel = MODELS.find(m => m.title === item.model)
+    setSelectedModel(foundModel ?? null)
     setMode(item.mode)
     setText(item.text)
     setFile(item.file)
@@ -120,17 +187,73 @@ function App() {
         <section className="model-picker">
           <h2>Выберите тип анализа</h2>
           <div className="model-grid">
-            {MODELS.map((name) => (
-              <button
-                key={name}
-                type="button"
-                className={`model-card${model === name ? ' selected' : ''}`}
-                onClick={() => setModel(name)}
-              >
-                <span className="model-radio" aria-hidden="true" />
-                {name}
-              </button>
-            ))}
+            {MODELS.map((model) => {
+              const isSelected = model.id === selectedModel?.id
+              const isExpanded = expandedModels.includes(model.id)
+              return (
+                <article
+                  key={model.id}
+                  className={`model-card${isSelected ? ' selected ' : ''}`}
+                  onClick={() => setSelectedModel(model)}
+                >
+                  <div className="model-card-top">
+                    <span className="model-radio" aria-hidden="true" />
+                  </div>
+                  <img className="model-image" src={model.image} alt={model.title} />
+                  <h3 className="model-title" >{model.title}</h3>
+                  <p className="model-description">{model.description}</p>
+                  <button
+                    className="model-toggle"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      if (isExpanded) {
+                        setExpandedModels(expandedModels.filter(id => id !== model.id))
+                      } else {
+                        setExpandedModels([...expandedModels, model.id])
+                      }
+                    }}
+                  >
+                    {isExpanded ? 'Свернуть' : 'Подробнее'}
+                    <svg
+                      className="toggle-arrow"
+                      viewBox="0 0 12 12"
+                      width="12"
+                      height="12"
+                      aria-hidden="true"
+                      style={{ transform: isExpanded ? 'rotate(180deg)' : 'none' }}
+                    >
+                      <path
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap='round'
+                        strokeLinejoin='round'
+                        d="M2.5 4.5 6 8l3.5-3.5"
+                      />
+                    </svg>
+                  </button>
+                  {isExpanded && (
+                    <div className="model-example">
+                      <h4 className="example-title">Пример анализа</h4>
+                      <div className="example-block">
+                        <div className="example-label">
+                          <span className="label-icon">Т</span>
+                          Исходный текст
+                        </div>
+                        <div className="example-text">{model.example.text}</div>
+                      </div>
+                      <div className="example-block">
+                        <div className="example-label">
+                            <span className="label-icon">✦</span>
+                            {model.example.resultLabel}
+                          </div>
+                        <div className="example-result">{model.example.result}</div>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              )
+            })}
           </div>
         </section>
 
@@ -173,36 +296,60 @@ function App() {
           <input ref={fileInput} type="file" hidden onChange={handleFileChange} />
 
           {mode === 'text' && (
+            <>
             <textarea
               rows={2}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                const value = e.target.value
+                if (value.length > CHAR_LIMIT) {
+                  setText(value.slice(0, CHAR_LIMIT))
+                  setLimitMessage(`Достигнут лимит в ${CHAR_LIMIT} символов`)
+              } else {
+                setText(value)
+                setLimitMessage('')
+              }
+              if (errorMessage) setErrorMessage('')
+              }}
               placeholder="Введите текст"
-            />
+              disabled={file !== null}
+            /> 
+            {errorMessage && <div className="error-text">{errorMessage}</div>}
+            {limitMessage && <div className="limit-text">{limitMessage}</div>}
+            </>
           )}
 
           {mode === 'file' && !file && (
-            <button className="choose-file" onClick={() => fileInput.current?.click()}>
+            <>
+            <button
+            className="choose-file"
+            onClick={() => fileInput.current?.click()}
+            disabled={text.trim() !== ''}
+          >
               <FileIcon />
               Выберите файл
             </button>
+            {errorMessage && <div className="error-text">{errorMessage}</div>}
+            </>
           )}
 
           {mode === 'file' && file && (
+            <>
             <div className="file-row">
               <FileIcon />
               <div className="file-info">
                 <div className="file-top">
                   <span className="file-name">{file.name}</span>
                   {isLoading && <span>{progress}%</span>}
-                  {isLoaded && <span>Загружено</span>}
                 </div>
-                {file.failed ? (
-                  <div className="file-error">
+                {isLoaded && <div className="file-status success">Загружено</div>}
+                {file.failed && (
+                  <div className="file-status error">
                     Ошибка загрузки{' '}
                     <button onClick={() => fileInput.current?.click()}>Повторить</button>
                   </div>
-                ) : (
+                )} 
+                {!file.failed && isLoading && (
                   <div className="progress">
                     <div style={{ width: `${progress}%` }} />
                   </div>
@@ -219,6 +366,8 @@ function App() {
                 ✕
               </button>
             </div>
+            {errorMessage && <div className="error-text">{errorMessage}</div>}
+            </>
           )}
         </section>
       </main>
