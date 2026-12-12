@@ -6,7 +6,14 @@
   },
   "files": ["dist-electron", "dist-react"],
   "win": {
-    "target": ["nsis"]
+    "target": ["nsis"],
+    "artifactName": "Text-Analysis-Setup-${version}-${arch}.${ext}",
+    "extraResources": [
+      {
+        "from": "../dist/text-analysis-backend",
+        "to": "backend"
+      }
+    ]
   },
   "nsis": {
     "oneClick": false,

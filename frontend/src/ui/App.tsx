@@ -17,7 +17,7 @@ const MODELS: Model[] = [
     id: 'sentiment',
     title: 'Анализ тональности',
     description: 'Определяет эмоциональную окраску текста: положительную, отрицательную или нейтральную',
-    image: '/models/sentiment.png',
+    image: `${import.meta.env.BASE_URL}models/sentiment.png`,
     example: {
       text: '«Мне нравится дистанционное обучение. Теперь проще совмещать учебу с работой»',
       resultLabel: 'Тональность текста',
@@ -28,7 +28,7 @@ const MODELS: Model[] = [
     id: 'ner',
     title: 'Имена и названия в тексте',
     description: 'Находит упоминания людей, организации и географицеских объектов',
-    image: '/models/ner.png',
+    image: `${import.meta.env.BASE_URL}models/ner.png`,
     example: {
       text: '«Анна Петрова представила результаты исследования в МГУ в Москве»',
       resultLabel: 'Найденные имена и названия',
@@ -39,7 +39,7 @@ const MODELS: Model[] = [
     id: 'emotion',
     title: 'Анализ эмоций',
     description: 'Определяет выраженные в тексте эмоции, например радость, грусть, страх или гнев',
-    image: '/models/emotion.png',
+    image: `${import.meta.env.BASE_URL}models/emotion.png`,
     example: {
       text: '«Мне тревожно перед экзаменом, но я рад, что скоро всё закончится»',
       resultLabel: 'Найденные эмоции',

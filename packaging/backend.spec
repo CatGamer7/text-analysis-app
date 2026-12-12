@@ -1,12 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
 # PyInstaller specification for packaging the Text Analysis Backend
 
-import sys
-from PyInstaller.utils.hooks import collect_submodules, collect_data_files
-
-block_cipher = None
-
 hidden_imports = [
+    "app.main",
     "uvicorn",
     "uvicorn.logging",
     "uvicorn.loops",
@@ -22,10 +18,8 @@ hidden_imports = [
     "pydantic",
     "pydantic_settings",
 ]
-hidden_imports += collect_submodules("app")
-
 datas = [
-    ("docs", "docs"),
+    ("../docs", "docs"),
 ]
 
 a = Analysis(
@@ -38,13 +32,10 @@ a = Analysis(
     hooksconfig={},
     runtime_hooks=[],
     excludes=["tkinter", "matplotlib", "scipy", "notebook", "ipython"],
-    win_no_prefer_redirects=False,
-    win_private_assemblies=False,
-    cipher=block_cipher,
     noarchive=False,
 )
 
-pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
+pyz = PYZ(a.pure)
 
 exe = EXE(
     pyz,
@@ -67,7 +58,6 @@ exe = EXE(
 coll = COLLECT(
     exe,
     a.binaries,
-    a.zipfiles,
     a.datas,
     strip=False,
     upx=True,
