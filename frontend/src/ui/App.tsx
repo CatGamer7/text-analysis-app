@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { analyse, readDocument } from './analysis'
 
 interface Model {
   id: string
@@ -48,13 +49,10 @@ const MODELS: Model[] = [
   },
 ]
 
-const RESULT_CARDS = ['Основные темы', 'Тональность', 'Ключевые цитаты', 'Связи между темами', 'Частотность упоминаний']
-
-// В макете можно загрузить только такие файлы, остальные показывают ошибку
 const SUPPORTED_FILE = /\.(docx|txt|csv|xlsx)$/i
 
 type Mode = 'text' | 'file'
-type UploadedFile = { name: string; failed: boolean }
+type UploadedFile = { name: string; failed: boolean; content?: string }
 
 // Запись истории: заголовок, время и всё, что нужно, чтобы снова открыть запрос
 interface Analysis {
@@ -66,6 +64,7 @@ interface Analysis {
   text: string
   file: UploadedFile | null
   progress: number
+  results: ReturnType<typeof analyse>
 }
 
 function App() {
@@ -78,30 +77,38 @@ function App() {
   const [text, setText] = useState('')
   const [file, setFile] = useState<UploadedFile | null>(null)
   const [progress, setProgress] = useState(0)
-  const [showResults, setShowResults] = useState(false)
+  const [results, setResults] = useState<ReturnType<typeof analyse> | null>(null)
   // История живёт только пока открыто приложение
   const [history, setHistory] = useState<Analysis[]>([])
   const [currentId, setCurrentId] = useState<number | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const fileRequest = useRef(0)
 
   const isLoading = file !== null && !file.failed && progress < 100
   const isLoaded = file !== null && !file.failed && progress === 100
   const canRun = selectedModel !== null && (mode === 'text' ? text.trim() !== '' : isLoaded)
 
-  // Имитация загрузки файла
-  useEffect(() => {
-    if (!isLoading) return
-    const timer = setInterval(() => setProgress((p) => Math.min(p + 4, 100)), 100)
-    return () => clearInterval(timer)
-  }, [isLoading])
-
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const chosen = e.target.files?.[0]
     e.target.value = ''
     if (!chosen) return
-    setFile({ name: chosen.name, failed: !SUPPORTED_FILE.test(chosen.name) })
+    const request = ++fileRequest.current
+    setFile({ name: chosen.name, failed: false })
     setProgress(0)
-    setShowResults(false)
+    setResults(null)
+    setErrorMessage('')
+    try {
+      if (!SUPPORTED_FILE.test(chosen.name)) throw new Error('Выберите TXT, CSV, DOCX или XLSX.')
+      const content = await readDocument(chosen)
+      if (!content) throw new Error('В файле нет текста для анализа.')
+      if (request !== fileRequest.current) return
+      setFile({ name: chosen.name, failed: false, content })
+      setProgress(100)
+    } catch (error) {
+      if (request !== fileRequest.current) return
+      setFile({ name: chosen.name, failed: true })
+      setErrorMessage(error instanceof Error ? error.message : 'Не удалось прочитать файл.')
+    }
   }
 
   function handleRun() {
@@ -115,8 +122,11 @@ function App() {
       return
     }
     setErrorMessage('')
+    const source = mode === 'text' ? text.trim() : file?.content
+    if (!source) return
+    const nextResults = analyse(source, selectedModel.id)
 
-    const id = currentId ?? Date.now()
+    const id = currentId ?? (history[0]?.id ?? 0) + 1
     const entry: Analysis = {
       id,
       title: mode === 'text' ? text.trim().slice(0, 40) : (file?.name ?? ''),
@@ -126,16 +136,18 @@ function App() {
       text,
       file,
       progress,
+      results: nextResults,
     }
     // Повторный запуск обновляет открытую запись, новый запрос встаёт в начало истории
     setHistory((items) =>
       currentId === null ? [entry, ...items] : items.map((item) => (item.id === id ? entry : item)),
     )
     setCurrentId(id)
-    setShowResults(true)
+    setResults(nextResults)
   }
 
   function handleNewAnalysis() {
+    fileRequest.current++
     setErrorMessage('')
     setLimitMessage('')
     setCurrentId(null)
@@ -145,10 +157,11 @@ function App() {
     setText('')
     setFile(null)
     setProgress(0)
-    setShowResults(false)
+    setResults(null)
   }
 
   function handleOpenAnalysis(item: Analysis) {
+    fileRequest.current++
     setErrorMessage('')
     setLimitMessage('')
     setCurrentId(item.id)
@@ -158,7 +171,7 @@ function App() {
     setText(item.text)
     setFile(item.file)
     setProgress(item.progress)
-    setShowResults(true)
+    setResults(item.results)
   }
 
   return (
@@ -257,13 +270,15 @@ function App() {
           </div>
         </section>
 
-        {showResults && (
+        {results && (
           <>
             <h2>Статистика запроса</h2>
+            <p className="analysis-method">Локальный анализ по правилам и частоте слов</p>
             <section className="results">
-              {RESULT_CARDS.map((title) => (
+              {results.map(({ title, lines }) => (
                 <article key={title} className={title === 'Ключевые цитаты' ? 'tall' : ''}>
                   <h3>{title}</h3>
+                  {lines.length ? <ul>{lines.map((line, index) => <li key={index}>{line}</li>)}</ul> : <p>Нет данных</p>}
                 </article>
               ))}
             </section>
@@ -312,7 +327,6 @@ function App() {
               if (errorMessage) setErrorMessage('')
               }}
               placeholder="Введите текст"
-              disabled={file !== null}
             /> 
             {errorMessage && <div className="error-text">{errorMessage}</div>}
             {limitMessage && <div className="limit-text">{limitMessage}</div>}
@@ -324,7 +338,6 @@ function App() {
             <button
             className="choose-file"
             onClick={() => fileInput.current?.click()}
-            disabled={text.trim() !== ''}
           >
               <FileIcon />
               Выберите файл
@@ -340,7 +353,7 @@ function App() {
               <div className="file-info">
                 <div className="file-top">
                   <span className="file-name">{file.name}</span>
-                  {isLoading && <span>{progress}%</span>}
+                  {isLoading && <span>Чтение файла…</span>}
                 </div>
                 {isLoaded && <div className="file-status success">Загружено</div>}
                 {file.failed && (
@@ -359,8 +372,10 @@ function App() {
                 className="icon-button"
                 aria-label="Убрать файл"
                 onClick={() => {
+                  fileRequest.current++
                   setFile(null)
-                  setShowResults(false)
+                  setResults(null)
+                  setErrorMessage('')
                 }}
               >
                 ✕
