@@ -69,7 +69,7 @@ def probe_generic(
     "/models/{model_id}/probe/batch",
     response_model=ProbeBatchResponse,
     summary="Batch probe model",
-    description="Evaluate a small batch of sample texts against the specified model (up to 50 items)."
+    description="Evaluate a small batch of sample texts against the specified model (up to 100 items)."
 )
 def probe_model_batch(
     model_id: str = Path(..., description="ID of the model to test"),
@@ -89,8 +89,11 @@ def probe_model_batch(
     ]
     total_elapsed_ms = round((time.perf_counter() - start_time) * 1000, 2)
 
+    total_tokens = sum(r.tokens_count for r in results)
+
     return ProbeBatchResponse(
         model_id=model.id,
         results=results,
-        total_latency_ms=total_elapsed_ms
+        total_latency_ms=total_elapsed_ms,
+        total_tokens=total_tokens
     )

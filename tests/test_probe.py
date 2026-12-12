@@ -51,3 +51,13 @@ def test_probe_batch_endpoint():
     assert data["model_id"] == "rubert-sentiment-conversational"
     assert len(data["results"]) == 2
     assert "total_latency_ms" in data
+    assert data["total_tokens"] == sum(item["tokens_count"] for item in data["results"])
+
+
+def test_scratch_probe_validation():
+    base = "/api/v1/models/rubert-emotion-ru/probe"
+    assert client.post(base, json={"text": "   "}).status_code == 422
+    assert client.post(base, json={"text": "а" * 10001}).status_code == 200
+    assert client.post(base + "/batch", json={"items": [{"text": "  "}]}).status_code == 422
+    assert client.post(base + "/batch", json={"items": [{"text": "Я рад"}] * 100}).status_code == 200
+    assert client.post(base + "/batch", json={"items": [{"text": "Я рад"}] * 101}).status_code == 422

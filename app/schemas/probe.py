@@ -1,5 +1,5 @@
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class LabelScore(BaseModel):
@@ -11,8 +11,6 @@ class LabelScore(BaseModel):
 class ProbeRequest(BaseModel):
     text: str = Field(
         ...,
-        min_length=1,
-        max_length=10000,
         description="Text to be analyzed by the model",
         examples=["Отличный сервис, всё работает быстро и без сбоев!"]
     )
@@ -29,6 +27,13 @@ class ProbeRequest(BaseModel):
         examples=[3]
     )
 
+    @field_validator("text")
+    @classmethod
+    def validate_non_empty_text(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("Text cannot be empty or contain only whitespace.")
+        return v
+
 
 class ProbeResponse(BaseModel):
     model_id: str = Field(..., description="ID of the model that executed the inference", examples=["rubert-sentiment-conversational"])
@@ -44,11 +49,18 @@ class ProbeResponse(BaseModel):
 
 class ProbeBatchItem(BaseModel):
     id: Optional[str] = None
-    text: str = Field(..., min_length=1, max_length=10000)
+    text: str = Field(...)
+
+    @field_validator("text")
+    @classmethod
+    def validate_non_empty_text(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("Text cannot be empty or contain only whitespace.")
+        return v
 
 
 class ProbeBatchRequest(BaseModel):
-    items: List[ProbeBatchItem] = Field(..., min_length=1, max_length=50, description="List of sample texts for batch testing")
+    items: List[ProbeBatchItem] = Field(..., min_length=1, max_length=100)
     top_k: Optional[int] = Field(None, ge=1, le=50)
 
 
@@ -56,3 +68,4 @@ class ProbeBatchResponse(BaseModel):
     model_id: str
     results: List[ProbeResponse]
     total_latency_ms: float
+    total_tokens: int = 0

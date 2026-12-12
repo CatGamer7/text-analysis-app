@@ -3,7 +3,7 @@
   "info": {
     "title": "Text Analysis Backend API",
     "description": "Бэкенд-сервис для настольного приложения анализа текстовых данных социальных сетей с помощью открытых языковых моделей (русский и английский языки).\n\nВключает точки управления каталогом моделей, апробации (проверки работы) моделей на единичных примерах и тестовых выборках.",
-    "version": "0.2.0"
+    "version": "0.2.1"
   },
   "paths": {
     "/api/v1/health": {
@@ -242,7 +242,7 @@
           "Model Probing"
         ],
         "summary": "Batch probe model",
-        "description": "Evaluate a small batch of sample texts against the specified model (up to 50 items).",
+        "description": "Evaluate a small batch of sample texts against the specified model (up to 100 items).",
         "operationId": "probe_model_batch_api_v1_models__model_id__probe_batch_post",
         "parameters": [
           {
@@ -710,8 +710,6 @@
           },
           "text": {
             "type": "string",
-            "maxLength": 10000,
-            "minLength": 1,
             "title": "Text"
           }
         },
@@ -728,10 +726,9 @@
               "$ref": "#/components/schemas/ProbeBatchItem"
             },
             "type": "array",
-            "maxItems": 50,
+            "maxItems": 100,
             "minItems": 1,
-            "title": "Items",
-            "description": "List of sample texts for batch testing"
+            "title": "Items"
           },
           "top_k": {
             "anyOf": [
@@ -769,6 +766,11 @@
           "total_latency_ms": {
             "type": "number",
             "title": "Total Latency Ms"
+          },
+          "total_tokens": {
+            "type": "integer",
+            "title": "Total Tokens",
+            "default": 0
           }
         },
         "type": "object",
@@ -783,8 +785,6 @@
         "properties": {
           "text": {
             "type": "string",
-            "maxLength": 10000,
-            "minLength": 1,
             "title": "Text",
             "description": "Text to be analyzed by the model",
             "examples": [

@@ -14,7 +14,7 @@ interface ModelInfo {
 const DEFAULT_MODELS: ModelInfo[] = [
   {
     id: 'rubert-sentiment-conversational',
-    name: 'RuBERT Conversational Sentiment',
+    name: 'RuBERT Tiny · тональность (ONNX)',
     description: 'Анализ тональности текстов на базе RuBERT conversational (ONNX).',
     task_type: 'sentiment',
     languages: ['ru'],
@@ -379,7 +379,7 @@ function App() {
                 >
                   <span className="model-radio" aria-hidden="true" />
                   <div className="model-title-wrap">
-                    <span className="model-title">{m.name}</span>
+                    <span className="model-title">{m.id === DEFAULT_MODELS[0].id ? DEFAULT_MODELS[0].name : m.name}</span>
                     <span className="model-sub">{m.description}</span>
                     <span className="model-sub">
                       {bundledModels.includes(m.id) ? 'Локальная модель ONNX'
@@ -588,7 +588,7 @@ function App() {
             <textarea
               rows={2}
               value={text}
-              maxLength={10000}
+              aria-label="Текст для анализа"
               disabled={isProcessing}
               onChange={(e) => setText(e.target.value)}
               placeholder="Введите текст для анализа..."
