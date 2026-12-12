@@ -50,6 +50,8 @@ class FileTaskService:
 
         if not rows:
             raise ValueError("CSV файл пуст.")
+        if any(len(row) != 1 for row in rows):
+            raise ValueError("CSV должен содержать один столбец. Текст с запятыми заключите в кавычки.")
 
         # Extract text from the first column
         all_items = [r[0].strip() for r in rows if r[0].strip()]
@@ -59,12 +61,14 @@ class FileTaskService:
         first_item = all_items[0].lower()
         has_header = first_item in ["text", "текст", "content", "комментарий", "comment", "message", "сообщение"]
         
-        if has_header and len(all_items) > 1:
+        if has_header:
             header = all_items[0]
             texts = all_items[1:]
         else:
             header = "text"
             texts = all_items
+        if not texts:
+            raise ValueError("После заголовка CSV нет строк с текстом.")
 
         return header, texts
 
@@ -87,6 +91,10 @@ class FileTaskService:
             "error": None,
             "created_at": now,
             "completed_at": None,
+            "label_counts": {},
+            "examples": {},
+            "model_rows": 0,
+            "confidence_sum": 0.0,
         }
         self._tasks[task_id] = task_record
 
@@ -145,6 +153,14 @@ class FileTaskService:
                     ])
 
                     processed = idx + 1
+                    label = probe.primary_label
+                    counts = task["label_counts"]
+                    counts[label] = counts.get(label, 0) + 1
+                    task["model_rows"] += int(not probe.is_mock)
+                    task["confidence_sum"] += probe.confidence
+                    examples = task["examples"]
+                    if label not in examples or probe.confidence > examples[label]["confidence"]:
+                        examples[label] = {"row": processed, "text": text[:350], "confidence": probe.confidence}
                     task["processed_rows"] = processed
                     task["progress_percentage"] = round((processed / total) * 100, 2)
 
@@ -158,6 +174,8 @@ class FileTaskService:
         except Exception as e:
             task["status"] = TaskStatus.FAILED
             task["error"] = str(e)
+        finally:
+            task.pop("texts", None)
 
     def get_task(self, task_id: str) -> Optional[TaskProgressResponse]:
         task = self._tasks.get(task_id)
@@ -177,7 +195,11 @@ class FileTaskService:
             download_url=download_url,
             error=task["error"],
             created_at=task["created_at"],
-            completed_at=task["completed_at"]
+            completed_at=task["completed_at"],
+            label_counts=task["label_counts"],
+            examples=task["examples"],
+            model_rows=task["model_rows"],
+            average_confidence=task["confidence_sum"] / max(1, task["processed_rows"]),
         )
 
     def get_output_file_path(self, task_id: str) -> Optional[Path]:

@@ -12,7 +12,8 @@
     }
   ],
   "win": {
-    "target": ["nsis"]
+    "target": ["nsis"],
+    "artifactName": "Text-Analysis-Setup-${version}-${arch}.${ext}"
   },
   "nsis": {
     "oneClick": false,

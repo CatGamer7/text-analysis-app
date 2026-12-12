@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter
 from app.core.config import settings
+from app.services.inference import inference_service
 
 router = APIRouter()
 
@@ -17,4 +18,5 @@ def get_health():
         "version": settings.app_version,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "mock_mode": settings.use_mock_inference,
+        "bundled_models": inference_service.bundled_models,
     }

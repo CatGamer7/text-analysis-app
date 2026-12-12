@@ -1,5 +1,5 @@
 """One-click master build script for both Backend and Desktop Frontend."""
-import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +9,9 @@ FRONTEND_DIR = ROOT_DIR / "frontend"
 
 
 def main():
+    npm = shutil.which("npm.cmd")
+    if not npm:
+        sys.exit("Install Node.js and add npm.cmd to PATH before building the Windows installer.")
     print("=" * 60)
     print(" [1/2] Building Backend Distribution (PyInstaller)")
     print("=" * 60)
@@ -29,14 +32,14 @@ def main():
     print("\n" + "=" * 60)
     print(" [2/2] Packaging Desktop Application (Electron)")
     print("=" * 60)
-    res_fe = subprocess.run(["npx.cmd", "electron-builder", "--dir"], cwd=str(FRONTEND_DIR), shell=True)
+    res_fe = subprocess.run([npm, "run", "dist:win"], cwd=str(FRONTEND_DIR))
     if res_fe.returncode != 0:
         print("[!] Frontend package build failed!")
         sys.exit(res_fe.returncode)
 
     print("\n" + "=" * 60)
     print(" [OK] Build Complete!")
-    print(f" Executable: {FRONTEND_DIR / 'release' / 'win-unpacked' / 'TextAnalysisApp.exe'}")
+    print(f" Installer output: {FRONTEND_DIR / 'release'}")
     print("=" * 60)
 
 

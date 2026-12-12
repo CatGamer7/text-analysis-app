@@ -20,7 +20,17 @@ class TaskCreatedResponse(BaseModel):
     created_at: str = Field(..., description="Время создания задачи (ISO 8601)")
 
 
+class ResultExample(BaseModel):
+    row: int
+    text: str
+    confidence: float
+
+
 class TaskProgressResponse(BaseModel):
+    label_counts: dict[str, int] = Field(default_factory=dict)
+    examples: dict[str, ResultExample] = Field(default_factory=dict)
+    model_rows: int = 0
+    average_confidence: float = 0
     task_id: str = Field(..., description="Уникальный идентификатор задачи")
     status: TaskStatus = Field(..., description="Текущий статус обработки")
     total_rows: int = Field(..., description="Всего строк в файле", examples=[100])

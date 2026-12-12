@@ -3,7 +3,7 @@
   "info": {
     "title": "Text Analysis Backend API",
     "description": "Бэкенд-сервис для настольного приложения анализа текстовых данных социальных сетей с помощью открытых языковых моделей (русский и английский языки).\n\nВключает точки управления каталогом моделей, апробации (проверки работы) моделей на единичных примерах и тестовых выборках.",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "paths": {
     "/api/v1/health": {
@@ -471,6 +471,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "description": "CSV файл с 1 столбцом текстов"
@@ -917,6 +918,29 @@
         ],
         "title": "ProbeResponse"
       },
+      "ResultExample": {
+        "properties": {
+          "row": {
+            "type": "integer",
+            "title": "Row"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row",
+          "text",
+          "confidence"
+        ],
+        "title": "ResultExample"
+      },
       "TaskCreatedResponse": {
         "properties": {
           "task_id": {
@@ -986,6 +1010,30 @@
       },
       "TaskProgressResponse": {
         "properties": {
+          "label_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Label Counts"
+          },
+          "examples": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ResultExample"
+            },
+            "type": "object",
+            "title": "Examples"
+          },
+          "model_rows": {
+            "type": "integer",
+            "title": "Model Rows",
+            "default": 0
+          },
+          "average_confidence": {
+            "type": "number",
+            "title": "Average Confidence",
+            "default": 0
+          },
           "task_id": {
             "type": "string",
             "title": "Task Id",

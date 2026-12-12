@@ -39,7 +39,9 @@ async def upload_and_process_file(
 
     # 3. Чтение и парсинг CSV
     try:
-        content = await file.read()
+        content = await file.read(5_000_001)
+        if len(content) > 5_000_000:
+            raise HTTPException(status_code=413, detail="Размер CSV должен быть не больше 5 МБ.")
         header, texts = file_task_service.parse_csv_content(content)
     except ValueError as e:
         raise HTTPException(

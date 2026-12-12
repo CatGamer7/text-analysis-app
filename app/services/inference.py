@@ -34,6 +34,10 @@ class InferenceService:
         self._onnx_sessions: Dict[str, Tuple[object, object, Dict[int, str]]] = {}
         self._init_onnx_models()
 
+    @property
+    def bundled_models(self) -> list[str]:
+        return list(self._onnx_sessions)
+
     def _init_onnx_models(self) -> None:
         """Pre-load local ONNX models for high-performance CPU inference."""
         try:
@@ -221,7 +225,7 @@ class InferenceService:
             result.sort(key=lambda x: x.score, reverse=True)
             return result
         except Exception:
-            return self._mock_predict(model, text)
+            raise
 
     def probe(self, model: ModelMetadata, text: str, top_k: Optional[int] = None) -> ProbeResponse:
         start_time = time.perf_counter()
@@ -239,6 +243,9 @@ class InferenceService:
                     device = "cpu (onnx)"
             except Exception:
                 scores = None
+
+        if model.id == "rubert-sentiment-conversational" and scores is None:
+            raise RuntimeError("Встроенная модель RuBERT ONNX недоступна.")
 
         # 2. HuggingFace Transformers pipeline (if explicitly configured)
         if scores is None and not settings.use_mock_inference:

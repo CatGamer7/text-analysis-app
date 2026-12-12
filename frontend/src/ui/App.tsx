@@ -62,7 +62,20 @@ const DEFAULT_MODELS: ModelInfo[] = [
   },
 ]
 
-const SUPPORTED_FILE = /\.(docx|txt|csv|xlsx)$/i
+const SUPPORTED_FILE = /\.csv$/i
+const LABELS: Record<string, string> = {
+  positive: 'Положительная', neutral: 'Нейтральная', negative: 'Отрицательная',
+}
+
+async function request(path: string, options?: RequestInit) {
+  const response = await fetch(`${API_BASE}${path}`, { ...options, signal: AbortSignal.timeout(30_000) })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    if (typeof body?.detail === 'string') throw new Error(body.detail)
+    throw new Error(`Локальный API вернул ошибку ${response.status}.`)
+  }
+  return response
+}
 
 type Mode = 'text' | 'file'
 type UploadedFile = { name: string; failed: boolean; raw?: File }
@@ -91,6 +104,13 @@ interface TaskResult {
   total_rows: number
   processed_rows: number
   download_url: string
+  status: 'pending' | 'processing' | 'completed' | 'failed'
+  progress_percentage: number
+  error?: string
+  label_counts: Record<string, number>
+  examples: Record<string, { row: number; text: string; confidence: number }>
+  model_rows: number
+  average_confidence: number
 }
 
 interface AnalysisEntry {
@@ -115,6 +135,8 @@ function App() {
   const [progress, setProgress] = useState(0)
   const [showResults, setShowResults] = useState(false)
   const [serverOnline, setServerOnline] = useState(false)
+  const [bundledModels, setBundledModels] = useState<string[]>([])
+  const [errorMessage, setErrorMessage] = useState('')
   const [isProcessing, setIsProcessing] = useState(false)
 
   const [currentProbe, setCurrentProbe] = useState<ProbeResult | null>(null)
@@ -130,10 +152,15 @@ function App() {
 
     async function checkHealthAndModels() {
       try {
-        const resHealth = await fetch(`${API_BASE}/health`)
+        const resHealth = await request('/health')
         if (resHealth.ok) {
-          if (mounted) setServerOnline(true)
-          const resModels = await fetch(`${API_BASE}/models`)
+          const health = await resHealth.json()
+          if (!Array.isArray(health.bundled_models)) throw new Error('Требуется API из текущей версии приложения.')
+          if (mounted) {
+            setServerOnline(true)
+            setBundledModels(health.bundled_models)
+          }
+          const resModels = await request('/models')
           if (resModels.ok && mounted) {
             const json = await resModels.json()
             const data: ModelInfo[] = Array.isArray(json) ? json : json.items || []
@@ -164,7 +191,8 @@ function App() {
     const chosen = e.target.files?.[0]
     e.target.value = ''
     if (!chosen) return
-    const isSupported = SUPPORTED_FILE.test(chosen.name)
+    const isSupported = SUPPORTED_FILE.test(chosen.name) && chosen.size <= 5_000_000
+    setErrorMessage(isSupported ? '' : 'Выберите CSV до 5 МБ с одним столбцом текста.')
     setFile({ name: chosen.name, failed: !isSupported, raw: chosen })
     setProgress(0)
     setShowResults(false)
@@ -172,21 +200,19 @@ function App() {
   }
 
   async function handleRun() {
+    if (isProcessing) return
+    setErrorMessage('')
     setIsProcessing(true)
     const id = currentId ?? Date.now()
 
     if (mode === 'text') {
       try {
         const payload = { text: text.trim() }
-        const res = await fetch(`${API_BASE}/models/${selectedModelId}/probe`, {
+        const res = await request(`/models/${selectedModelId}/probe`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         })
-
-        if (!res.ok) {
-          throw new Error(`Ошибка инференса: ${res.statusText}`)
-        }
 
         const probeData: ProbeResult = await res.json()
         setCurrentProbe(probeData)
@@ -210,7 +236,7 @@ function App() {
         )
         setCurrentId(id)
       } catch (err) {
-        alert(String(err))
+        setErrorMessage(err instanceof Error ? err.message : 'Не удалось проанализировать текст.')
       } finally {
         setIsProcessing(false)
       }
@@ -220,37 +246,30 @@ function App() {
         formData.append('file', file.raw)
         formData.append('model_id', selectedModelId)
 
-        setProgress(5)
-        const uploadRes = await fetch(`${API_BASE}/files/process`, {
+        setProgress(0)
+        const uploadRes = await request('/files/process', {
           method: 'POST',
           body: formData,
         })
 
-        if (!uploadRes.ok) {
-          throw new Error(`Ошибка загрузки файла: ${uploadRes.statusText}`)
-        }
-
         const uploadData = await uploadRes.json()
-        const taskId = uploadData.task_id
+        const taskId = encodeURIComponent(uploadData.task_id)
 
         // Опрос статуса прогресса
         let isDone = false
         while (!isDone) {
           await new Promise((r) => setTimeout(r, 400))
-          const progRes = await fetch(`${API_BASE}/files/tasks/${taskId}/progress`)
+          const progRes = await request(`/files/tasks/${taskId}`)
           if (progRes.ok) {
-            const progData = await progRes.json()
-            const pct = Math.max(5, Math.min(progData.progress_percent || 0, 100))
-            setProgress(pct)
+            const progData: TaskResult = await progRes.json()
+            setProgress(progData.progress_percentage)
 
-            if (progData.status === 'COMPLETED' || progData.status === 'SUCCESS') {
+            if (progData.status === 'completed') {
               isDone = true
               setProgress(100)
               const taskObj: TaskResult = {
-                task_id: taskId,
+                ...progData,
                 filename: file.name,
-                total_rows: progData.total_rows || 0,
-                processed_rows: progData.processed_rows || 0,
                 download_url: `${API_BASE}/files/tasks/${taskId}/download`,
               }
               setCurrentTask(taskObj)
@@ -273,13 +292,13 @@ function App() {
                 currentId === null ? [entry, ...items] : items.map((it) => (it.id === id ? entry : it)),
               )
               setCurrentId(id)
-            } else if (progData.status === 'FAILED') {
+            } else if (progData.status === 'failed') {
               throw new Error(progData.error || 'Ошибка при обработке файла.')
             }
           }
         }
       } catch (err) {
-        alert(String(err))
+        setErrorMessage(err instanceof Error ? err.message : 'Не удалось обработать файл.')
       } finally {
         setIsProcessing(false)
       }
@@ -287,6 +306,8 @@ function App() {
   }
 
   function handleNewAnalysis() {
+    if (isProcessing) return
+    setErrorMessage('')
     setCurrentId(null)
     setText('')
     setFile(null)
@@ -297,6 +318,8 @@ function App() {
   }
 
   function handleOpenAnalysis(item: AnalysisEntry) {
+    if (isProcessing) return
+    setErrorMessage('')
     setCurrentId(item.id)
     setSelectedModelId(item.modelId)
     setMode(item.mode)
@@ -309,7 +332,8 @@ function App() {
   }
 
   const canRun =
-    !isProcessing &&
+    serverOnline && !isProcessing &&
+    (selectedModelId !== DEFAULT_MODELS[0].id || bundledModels.includes(selectedModelId)) &&
     (mode === 'text' ? text.trim().length > 0 : file !== null && !file.failed)
 
   return (
@@ -319,7 +343,7 @@ function App() {
 
         <div className="server-status">
           <span className={`status-dot ${serverOnline ? 'online' : ''}`} />
-          <span>{serverOnline ? 'Сервер активен (8000)' : 'Подключение к серверу...'}</span>
+          <span>{serverOnline ? 'Локальный API активен' : 'Ожидание локального API на порту 8000'}</span>
         </div>
 
         <button className="new-analysis" onClick={handleNewAnalysis}>
@@ -350,12 +374,18 @@ function App() {
                   key={m.id}
                   type="button"
                   className={`model-card${isSelected ? ' selected' : ''}`}
-                  onClick={() => setSelectedModelId(m.id)}
+                  disabled={isProcessing}
+                  onClick={() => { setSelectedModelId(m.id); setErrorMessage('') }}
                 >
                   <span className="model-radio" aria-hidden="true" />
                   <div className="model-title-wrap">
                     <span className="model-title">{m.name}</span>
                     <span className="model-sub">{m.description}</span>
+                    <span className="model-sub">
+                      {bundledModels.includes(m.id) ? 'Локальная модель ONNX'
+                        : m.id === DEFAULT_MODELS[0].id ? 'Ожидание встроенной модели'
+                          : 'Деморежим в этой сборке'}
+                    </span>
                   </div>
                 </button>
               )
@@ -369,18 +399,18 @@ function App() {
             <section className="results">
               {/* Карточка 1: Тональность */}
               <article>
-                <h3>Тональность</h3>
+                <h3>{currentTask ? 'Распределение классов' : 'Прогноз модели'}</h3>
                 <div className="card-content">
                   {currentProbe ? (
                     <>
-                      <div className="card-primary-class">{currentProbe.primary_label}</div>
+                      <div className="card-primary-class">{LABELS[currentProbe.primary_label] ?? currentProbe.primary_label}</div>
                       <div className="card-confidence">
                         Уверенность модели: {(currentProbe.confidence * 100).toFixed(1)}%
                       </div>
                       <div className="score-bars">
                         {currentProbe.scores.map((s) => (
                           <div key={s.label} className="score-bar-row">
-                            <span className="score-bar-label">{s.label}</span>
+                            <span className="score-bar-label">{LABELS[s.label] ?? s.label}</span>
                             <div className="score-bar-track">
                               <div
                                 className="score-bar-fill"
@@ -394,10 +424,11 @@ function App() {
                     </>
                   ) : currentTask ? (
                     <>
-                      <div className="card-primary-class">CSV ОБРАБОТАН</div>
-                      <div className="card-confidence">
-                        Все строки размечены выбранной моделью
-                      </div>
+                      <ul>
+                        {Object.entries(currentTask.label_counts).sort((a, b) => b[1] - a[1]).map(([label, count]) => (
+                          <li key={label}>{LABELS[label] ?? label}: {count.toLocaleString('ru')} ({(count / currentTask.processed_rows * 100).toFixed(1)}%)</li>
+                        ))}
+                      </ul>
                       <a
                         href={currentTask.download_url}
                         download
@@ -414,21 +445,18 @@ function App() {
 
               {/* Карточка 2: Основные темы */}
               <article>
-                <h3>Основные темы</h3>
+                <h3>Источник прогноза</h3>
                 <div className="card-content">
                   {currentProbe ? (
                     <div style={{ lineHeight: 1.6 }}>
-                      Семантическая ориентация:{' '}
-                      <strong style={{ color: 'var(--text)' }}>
-                        {currentProbe.primary_label.toUpperCase()}
-                      </strong>
-                      <br />
-                      Языковая среда: Социальные медиа (RU / EN)
-                      <br />
-                      Режим классификации: Прямой тензорный инференс
+                      {currentProbe.is_mock ? 'Деморежим (эвристика)' : currentProbe.device}
                     </div>
                   ) : currentTask ? (
-                    <div>Массив текстов из файла: {currentTask.filename}</div>
+                    <div>
+                      Строк обработано моделью: {currentTask.model_rows.toLocaleString('ru')}
+                      <br />
+                      Строк обработано в деморежиме: {(currentTask.processed_rows - currentTask.model_rows).toLocaleString('ru')}
+                    </div>
                   ) : (
                     <div>—</div>
                   )}
@@ -437,17 +465,19 @@ function App() {
 
               {/* Карточка 3 (tall): Ключевые цитаты */}
               <article className="tall">
-                <h3>Ключевые цитаты</h3>
+                <h3>{currentTask ? 'Примеры прогнозов по классам' : 'Исходный текст'}</h3>
                 <div className="card-content">
                   {currentProbe ? (
                     <div className="quote-box">«{currentProbe.text}»</div>
                   ) : currentTask ? (
-                    <div style={{ lineHeight: 1.6 }}>
-                      Файл: <strong>{currentTask.filename}</strong>
-                      <br />
-                      Всего строк в массиве: {currentTask.total_rows}
-                      <br />
-                      Успешно обработано: {currentTask.processed_rows}
+                    <div>
+                      {Object.entries(currentTask.examples).map(([label, example]) => (
+                        <div className="quote-box" key={label}>
+                          <strong>{LABELS[label] ?? label} · {(example.confidence * 100).toFixed(1)}%</strong>
+                          <br />
+                          Запись {example.row}: {example.text}
+                        </div>
+                      ))}
                     </div>
                   ) : (
                     <div>—</div>
@@ -457,7 +487,7 @@ function App() {
 
               {/* Карточка 4: Связи между темами / Телеметрия */}
               <article>
-                <h3>Связи между темами</h3>
+                <h3>{currentTask ? 'Файл и прогресс' : 'Параметры запроса'}</h3>
                 <div className="card-content">
                   {currentProbe ? (
                     <>
@@ -477,11 +507,10 @@ function App() {
                       </div>
                     </>
                   ) : currentTask ? (
-                    <div className="telemetry-row">
-                      <span className="telemetry-label">ID задачи:</span>
-                      <span className="telemetry-val" style={{ fontSize: 10 }}>
-                        {currentTask.task_id.slice(0, 12)}...
-                      </span>
+                    <div>
+                      <strong>{currentTask.filename}</strong>
+                      <br />
+                      Обработано {currentTask.processed_rows.toLocaleString('ru')} из {currentTask.total_rows.toLocaleString('ru')} записей
                     </div>
                   ) : (
                     <div>—</div>
@@ -491,7 +520,7 @@ function App() {
 
               {/* Карточка 5: Частотность упоминаний */}
               <article>
-                <h3>Частотность упоминаний</h3>
+                <h3>{currentTask ? 'Средняя уверенность' : 'Объём текста'}</h3>
                 <div className="card-content">
                   {currentProbe ? (
                     <>
@@ -506,8 +535,7 @@ function App() {
                     </>
                   ) : currentTask ? (
                     <div className="telemetry-row">
-                      <span className="telemetry-label">Строк обработано:</span>
-                      <span className="telemetry-val">100%</span>
+                      <span className="telemetry-val">{(currentTask.average_confidence * 100).toFixed(1)}%</span>
                     </div>
                   ) : (
                     <div>—</div>
@@ -523,12 +551,14 @@ function App() {
             <div className="mode-switch">
               <button
                 className={mode === 'text' ? 'active' : ''}
+                disabled={isProcessing}
                 onClick={() => setMode('text')}
               >
                 Текст
               </button>
               <button
                 className={mode === 'file' ? 'active' : ''}
+                disabled={isProcessing}
                 onClick={() => setMode('file')}
               >
                 Файл
@@ -551,12 +581,15 @@ function App() {
             </button>
           </div>
 
-          <input ref={fileInput} type="file" hidden onChange={handleFileChange} />
+          <input ref={fileInput} type="file" accept=".csv,text/csv" hidden onChange={handleFileChange} />
+          {errorMessage && <p role="alert">{errorMessage}</p>}
 
           {mode === 'text' && (
             <textarea
               rows={2}
               value={text}
+              maxLength={10000}
+              disabled={isProcessing}
               onChange={(e) => setText(e.target.value)}
               placeholder="Введите текст для анализа..."
             />
@@ -580,7 +613,6 @@ function App() {
                 </div>
                 {file.failed ? (
                   <div className="file-error">
-                    Ошибка формата (поддерживаются .csv, .txt, .docx, .xlsx){' '}
                     <button onClick={() => fileInput.current?.click()}>Повторить</button>
                   </div>
                 ) : (
@@ -592,6 +624,7 @@ function App() {
               <button
                 className="icon-button"
                 aria-label="Убрать файл"
+                disabled={isProcessing}
                 onClick={() => {
                   setFile(null)
                   setShowResults(false)

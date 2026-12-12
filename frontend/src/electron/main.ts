@@ -2,7 +2,7 @@ import { app, BrowserWindow } from "electron";
 import path from "path";
 import fs from "fs";
 import http from "http";
-import { spawn, execSync, ChildProcess } from "child_process";
+import { spawn, ChildProcess } from "child_process";
 
 const isDev = process.env.NODE_ENV === "development";
 const DEV_SERVER_URL = "http://localhost:5123";
@@ -29,7 +29,9 @@ function logMsg(msg: string) {
   const line = `[${new Date().toISOString()}] ${msg}\n`;
   try {
     fs.appendFileSync(LOG_FILE, line);
-  } catch {}
+  } catch {
+    // Console logging still works when the log directory is unavailable.
+  }
   console.log(msg);
 }
 
@@ -44,8 +46,16 @@ function getBackendExecutablePath(): string {
 function pingBackendOnce(): Promise<boolean> {
   return new Promise((resolve) => {
     const req = http.get(`http://127.0.0.1:${BACKEND_PORT}/api/v1/health`, (res) => {
-      res.resume();
-      resolve(res.statusCode === 200);
+      res.setEncoding("utf8");
+      let body = "";
+      res.on("data", (chunk: string) => { body += chunk; });
+      res.on("end", () => {
+        try {
+          resolve(res.statusCode === 200 && JSON.parse(body).version === app.getVersion());
+        } catch {
+          resolve(false);
+        }
+      });
     });
     req.on("error", () => resolve(false));
     req.setTimeout(1000, () => {
@@ -89,6 +99,10 @@ async function ensureBackendRunning(): Promise<boolean> {
       logMsg(`[Backend exited with code ${code}]`);
       backendProcess = null;
     });
+    backendProcess.on("error", (error) => {
+      logMsg(`[Backend startup failed]: ${error.message}`);
+      backendProcess = null;
+    });
 
     for (let i = 0; i < 30; i++) {
       const ok = await pingBackendOnce();
@@ -109,13 +123,7 @@ async function ensureBackendRunning(): Promise<boolean> {
 function stopBackendProcess() {
   if (backendProcess && backendProcess.pid) {
     logMsg(`[Electron Main] Stopping backend PID ${backendProcess.pid}`);
-    try {
-      if (process.platform === "win32") {
-        execSync(`taskkill /pid ${backendProcess.pid} /T /F`);
-      } else {
-        backendProcess.kill("SIGTERM");
-      }
-    } catch {}
+    backendProcess.kill();
     backendProcess = null;
   }
 }
@@ -149,6 +157,7 @@ function createMainWindow() {
 }
 
 app.whenReady().then(async () => {
+  if (!gotLock) return;
   ensureBackendRunning();
   createMainWindow();
 

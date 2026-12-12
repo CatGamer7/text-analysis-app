@@ -7,7 +7,12 @@ client = TestClient(app)
 
 
 def test_upload_and_process_csv():
-    csv_content = "text\nОтличная новость, всё работает прекрасно!\nУжасное качество обслуживания.\nОбычный нейтральный комментарий."
+    with client:
+        assert_csv_processing()
+
+
+def assert_csv_processing():
+    csv_content = 'text\n"Отличная новость, всё работает прекрасно!"\nУжасное качество обслуживания.\nОбычный нейтральный комментарий.'
     files = {
         "file": ("comments.csv", io.BytesIO(csv_content.encode("utf-8")), "text/csv")
     }
@@ -35,6 +40,9 @@ def test_upload_and_process_csv():
         if status_data["status"] == "completed":
             assert status_data["progress_percentage"] == 100.0
             assert status_data["processed_rows"] == 3
+            assert status_data["model_rows"] == 3
+            assert sum(status_data["label_counts"].values()) == 3
+            assert set(status_data["examples"]) == set(status_data["label_counts"])
             assert status_data["download_url"] is not None
             completed = True
             break
@@ -55,6 +63,12 @@ def test_upload_and_process_csv():
     download_resp = client.get(f"/api/v1/files/tasks/{task_id}/download")
     assert download_resp.status_code == 200
     assert "predicted_label" in download_resp.text
+
+
+def test_header_only_is_rejected():
+    files = {"file": ("data.csv", b"text\n")}
+    response = client.post("/api/v1/files/process", files=files, data={"model_id": "rubert-sentiment-conversational"})
+    assert response.status_code == 422
 
 
 def test_upload_nonexistent_model():
