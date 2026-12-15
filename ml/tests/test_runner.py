@@ -150,3 +150,40 @@ def test_schema_examples_are_valid():
     jsonschema = pytest.importorskip("jsonschema")
     for name, example in SCHEMA["examples"].items():
         jsonschema.validate(example, SCHEMA["request" if name.endswith("_request") else "response"])
+
+
+# ---------------------------------------------------------------- автоопределение языка
+
+def test_language_auto_detects_russian():
+    resp = make_runner().process({"task": "sentiment", "text": "Отличный сервис, очень доволен!"})
+    check_schema(resp)
+    assert resp["language"] == "ru" and resp["language_detected"] is True
+    assert resp["model"] == "sentiment-rubert-tiny-ru"
+
+
+def test_language_auto_detects_english():
+    resp = make_runner().process({"task": "emotion", "text": "I am so happy today!"})
+    check_schema(resp)
+    assert resp["language"] == "en" and resp["language_detected"] is True
+    assert resp["model"] == "emotion-distilroberta-en"
+
+
+def test_explicit_language_is_not_marked_detected():
+    resp = make_runner().process({"task": "sentiment", "language": "en", "text": "Отлично"})
+    check_schema(resp)
+    assert resp["language"] == "en" and resp["language_detected"] is False
+
+
+def test_auto_without_letters_is_invalid():
+    resp = make_runner().process({"task": "ner", "text": "123 !?"})
+    check_schema(resp)
+    assert resp["error"]["code"] == "INVALID_INPUT"
+
+
+def test_detect_language_heuristic():
+    from model_runner import detect_language
+    assert detect_language("Привет, как дела?") == "ru"
+    assert detect_language("Hello, how are you?") == "en"
+    assert detect_language("Ёжик и котик") == "ru"
+    assert detect_language("Ёж a") == "ru"
+    assert detect_language("Я A") == "en"

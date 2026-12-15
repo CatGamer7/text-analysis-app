@@ -25,6 +25,7 @@ logger = logging.getLogger("nlp")
 
 TASKS = ("ner", "sentiment", "emotion")
 LANGUAGES = ("ru", "en")
+LANGUAGE_CHOICES = ("auto",) + LANGUAGES   # auto — язык определяется по тексту
 DEVICES = ("auto", "cpu", "cuda", "mps")
 MAX_LENGTH = 512
 
@@ -117,6 +118,19 @@ def _twitter_preprocess(text: str) -> str:
 
 # ----------------------------------------------------------------------------- прототип
 
+def detect_language(text: str) -> str:
+    """Определение языка эвристикой: букв кириллицы больше, чем латиницы — ru, иначе en."""
+    cyr = lat = 0
+    for ch in text.lower():
+        if "а" <= ch <= "я" or ch == "ё":
+            cyr += 1
+        elif "a" <= ch <= "z":
+            lat += 1
+    if cyr + lat == 0:
+        raise NLPError("INVALID_INPUT", "Не удалось определить язык: в тексте нет букв. Укажите language явно")
+    return "ru" if cyr > lat else "en"
+
+
 class NLPPrototype:
     def __init__(self, loader: Callable = load_pipeline, devices_fn: Callable[[], List[str]] = available_devices):
         self._loader = loader          # в тестах подменяется на поддельный
@@ -136,7 +150,7 @@ class NLPPrototype:
     # --- шаги обработки
 
     def _process(self, request: dict) -> dict:
-        task, language, text, device, model_name = self._validate(request)
+        task, language, text, device, model_name, detected = self._validate(request)
         entry = self._get_model(model_name, device)
 
         start = time.perf_counter()
@@ -159,6 +173,7 @@ class NLPPrototype:
         return {
             "task": task,
             "language": language,
+            "language_detected": detected,
             "model": model_name,
             "device": entry["device"],
             "fallback": entry["fallback"],
@@ -169,17 +184,21 @@ class NLPPrototype:
     def _validate(self, request: dict):
         if not isinstance(request, dict):
             raise NLPError("INVALID_INPUT", "Запрос должен быть JSON-объектом")
-        task, language, text = request.get("task"), request.get("language"), request.get("text")
+        task, text = request.get("task"), request.get("text")
+        language = request.get("language", "auto")
         device = request.get("device", "auto")
         if task not in TASKS:
             raise NLPError("INVALID_INPUT", f"Поле task должно быть одним из {TASKS}")
-        if language not in LANGUAGES:
-            raise NLPError("INVALID_INPUT", f"Поле language должно быть одним из {LANGUAGES}")
+        if language not in LANGUAGE_CHOICES:
+            raise NLPError("INVALID_INPUT", f"Поле language должно быть одним из {LANGUAGE_CHOICES}")
         if not isinstance(text, str) or not text.strip():
             raise NLPError("INVALID_INPUT", "Поле text пустое")
         if device not in DEVICES:
             raise NLPError("INVALID_INPUT", f"Поле device должно быть одним из {DEVICES}")
 
+        detected = language == "auto"
+        if detected:
+            language = detect_language(text)
         model_name = request.get("model") or DEFAULTS[(task, language)]
         spec = MODELS.get(model_name)
         if spec is None:
@@ -188,7 +207,7 @@ class NLPPrototype:
             raise NLPError("INVALID_INPUT", f"Модель '{model_name}' решает задачу '{spec['task']}', а не '{task}'")
         if language not in spec["languages"]:
             raise NLPError("INVALID_INPUT", f"Модель '{model_name}' не поддерживает язык '{language}'")
-        return task, language, text, device, model_name
+        return task, language, text, device, model_name, detected
 
     def _get_model(self, model_name: str, device: str) -> dict:
         key = (model_name, device)
@@ -259,7 +278,7 @@ DEMO = [
 def main() -> None:
     parser = argparse.ArgumentParser(description="Прототип инференса: NER, тональность, эмоции")
     parser.add_argument("--task", choices=TASKS)
-    parser.add_argument("--language", choices=LANGUAGES)
+    parser.add_argument("--language", choices=LANGUAGE_CHOICES, default="auto")
     parser.add_argument("--text")
     parser.add_argument("--model", help="название из models.py (необязательно)")
     parser.add_argument("--device", choices=DEVICES, default="auto")

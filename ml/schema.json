@@ -3,10 +3,10 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "title": "NLPRequest",
     "type": "object",
-    "required": ["task", "language", "text"],
+    "required": ["task", "text"],
     "properties": {
       "task":     {"type": "string", "enum": ["ner", "sentiment", "emotion"]},
-      "language": {"type": "string", "enum": ["ru", "en"]},
+      "language": {"type": "string", "enum": ["auto", "ru", "en"], "default": "auto", "description": "Необязательно. auto — язык определяется по тексту (кириллица или латиница)"},
       "text":     {"type": "string", "minLength": 1},
       "model":    {"type": "string", "description": "Необязательно. Название из models.py, по умолчанию — модель для пары задача + язык"},
       "device":   {"type": "string", "enum": ["auto", "cpu", "cuda", "mps"], "default": "auto"}
@@ -19,10 +19,11 @@
     "oneOf": [
       {
         "type": "object",
-        "required": ["task", "language", "model", "device", "fallback", "inference_time_ms", "results"],
+        "required": ["task", "language", "language_detected", "model", "device", "fallback", "inference_time_ms", "results"],
         "properties": {
           "task":     {"type": "string"},
           "language": {"type": "string"},
+          "language_detected": {"type": "boolean", "description": "true — язык определён автоматически (language было auto)"},
           "model":    {"type": "string"},
           "device":   {"type": "string", "enum": ["cpu", "cuda", "mps"]},
           "fallback": {"type": "boolean", "description": "true — пришлось перейти с GPU на CPU"},
@@ -51,7 +52,7 @@
   "examples": {
     "ner_request": {"task": "ner", "language": "ru", "text": "Иван Петров живёт в Москве"},
     "ner_response": {
-      "task": "ner", "language": "ru", "model": "ner-bert-ru", "device": "mps", "fallback": false, "inference_time_ms": 21.4,
+      "task": "ner", "language": "ru", "language_detected": false, "model": "ner-bert-ru", "device": "mps", "fallback": false, "inference_time_ms": 21.4,
       "results": [
         {"entity": "FIRST_NAME", "word": "Иван",   "start": 0,  "end": 4,  "score": 0.997},
         {"entity": "LAST_NAME",  "word": "Петров", "start": 5,  "end": 11, "score": 0.996},
@@ -61,7 +62,7 @@
 
     "sentiment_request": {"task": "sentiment", "language": "ru", "text": "Отличный сервис, очень доволен!"},
     "sentiment_response": {
-      "task": "sentiment", "language": "ru", "model": "sentiment-rubert-tiny-ru", "device": "cpu", "fallback": false, "inference_time_ms": 3.1,
+      "task": "sentiment", "language": "ru", "language_detected": false, "model": "sentiment-rubert-tiny-ru", "device": "cpu", "fallback": false, "inference_time_ms": 3.1,
       "results": [
         {"label": "positive", "score": 0.9978},
         {"label": "neutral",  "score": 0.0019},
@@ -71,7 +72,7 @@
 
     "emotion_request": {"task": "emotion", "language": "en", "text": "I am so happy today!", "device": "cuda"},
     "emotion_response": {
-      "task": "emotion", "language": "en", "model": "emotion-distilroberta-en", "device": "cpu", "fallback": true, "inference_time_ms": 18.7,
+      "task": "emotion", "language": "en", "language_detected": false, "model": "emotion-distilroberta-en", "device": "cpu", "fallback": true, "inference_time_ms": 18.7,
       "results": [
         {"label": "joy",      "score": 0.9712},
         {"label": "surprise", "score": 0.0121},
