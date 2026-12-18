@@ -13,6 +13,8 @@
   ],
   "win": {
     "target": ["nsis"],
+    "compression": "maximum",
+    "electronLanguages": ["ru", "en-US"],
     "artifactName": "Text-Analysis-Setup-${version}-${arch}.${ext}"
   },
   "nsis": {

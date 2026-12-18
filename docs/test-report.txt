@@ -35,4 +35,4 @@ tests/test_tasks.py::test_upload_empty_csv
     return await dependant.call(**values)
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-======================= 20 passed, 2 warnings in 4.75s ========================
+======================= 20 passed, 2 warnings in 5.81s ========================

@@ -37,8 +37,13 @@ hidden_imports += collect_submodules("tokenizers")
 
 datas = [
     (str(BASE_DIR / "docs"), "docs"),
-    (str(BASE_DIR / "models"), "models"),
 ]
+for name in ("rubert_tiny_sentiment", "wikineural_ner", "rubert_tiny2_emotion"):
+    source = BASE_DIR / "models" / name
+    for filename in ("config.json", "tokenizer.json", "source.txt"):
+        if (source / filename).exists():
+            datas.append((str(source / filename), f"models/{name}"))
+    datas.append((str(source / "onnx" / "model_quantized.onnx"), f"models/{name}/onnx"))
 datas += collect_data_files("onnxruntime")
 datas += collect_data_files("tokenizers")
 

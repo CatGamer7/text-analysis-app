@@ -4,7 +4,7 @@ import shutil
 
 import torch
 from huggingface_hub import snapshot_download
-from onnxruntime.quantization import QuantType, quantize_dynamic
+from compact_models import build
 from transformers import AutoModelForSequenceClassification, AutoModelForTokenClassification, AutoTokenizer
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,9 +47,7 @@ def main():
         full = source / "model.onnx"
         torch.onnx.export(Logits(model), args, full, input_names=names, output_names=["logits"],
                           dynamic_axes=dynamic, opset_version=17, dynamo=False)
-        quantize_dynamic(str(full), str(target / "onnx" / "model_quantized.onnx"),
-                         weight_type=QuantType.QInt8, op_types_to_quantize=["MatMul"],
-                         per_channel=True, reduce_range=True)
+        build(full, target / "onnx" / "model_quantized.onnx", 4, ("MatMul", "Gather"))
         (target / "source.txt").write_text(repo + "\n" + revision + "\n", encoding="utf-8")
         print(f"Exported {name}", flush=True)
 

@@ -8,7 +8,7 @@
 
 Доступны [Swagger UI](http://127.0.0.1:8000/docs) и [схема OpenAPI](http://127.0.0.1:8000/openapi.json). Список моделей и текст передаются в `POST /api/v1/probe/multi`. Критический путь описан в [docs/critical-path.md](docs/critical-path.md).
 
-Для воспроизведения сборки установите зависимости экспортера (`torch --index-url https://download.pytorch.org/whl/cpu`, `transformers==4.57.6`, `onnx`, `onnxruntime`, `numpy`) в отдельное окружение, выполните `python packaging/export_models.py`. Затем установите `requirements.txt` и PyInstaller в окружение сборки сервера, выполните `npm ci` в папке `frontend` и запустите `python packaging/build_all.py`.
+Для воспроизведения сборки установите зависимости экспортера (`torch --index-url https://download.pytorch.org/whl/cpu`, `transformers==4.57.6`, `onnx`, `onnx-ir`, `onnxruntime`, `numpy`) в отдельное окружение, выполните `python packaging/export_models.py`. Затем установите `requirements.txt` и PyInstaller в окружение сборки сервера, выполните `npm ci` в папке `frontend` и запустите `python packaging/build_all.py`. Результаты оптимизации веса приведены в [docs/model-compression.md](docs/model-compression.md).
 
 Источники моделей: [RuBERT Tiny](https://huggingface.co/cointegrated/rubert-tiny-sentiment-balanced), [WikiNeural multilingual NER](https://huggingface.co/Babelscape/wikineural-multilingual-ner) и [RuBERT Tiny2 CEDR](https://huggingface.co/seara/rubert-tiny2-russian-emotion-detection-cedr). Лицензии и ревизии - в [docs/model-sources.md](docs/model-sources.md).
 ## Краткое описание
