@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class ModelTaskType(str, Enum):
+    NER = "ner"
     SENTIMENT = "sentiment"
     EMOTION = "emotion"
     TOXICITY = "toxicity"

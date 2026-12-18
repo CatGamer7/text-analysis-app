@@ -3,7 +3,7 @@
   "info": {
     "title": "Text Analysis Backend API",
     "description": "Бэкенд-сервис для настольного приложения анализа текстовых данных социальных сетей с помощью открытых языковых моделей (русский и английский языки).\n\nВключает точки управления каталогом моделей, апробации (проверки работы) моделей на единичных примерах и тестовых выборках.",
-    "version": "0.2.2"
+    "version": "0.3.0"
   },
   "paths": {
     "/api/v1/health": {
@@ -122,6 +122,47 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ModelMetadata"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/probe/multi": {
+      "post": {
+        "tags": [
+          "Model Probing"
+        ],
+        "summary": "Analyze one text with multiple models",
+        "operationId": "probe_multiple_api_v1_probe_multi_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MultiProbeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MultiProbeResponse"
                 }
               }
             }
@@ -688,12 +729,123 @@
       "ModelTaskType": {
         "type": "string",
         "enum": [
+          "ner",
           "sentiment",
           "emotion",
           "toxicity",
           "topic_classification"
         ],
         "title": "ModelTaskType"
+      },
+      "MultiProbeRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "Text to be analyzed by the model",
+            "examples": [
+              "Отличный сервис, всё работает быстро и без сбоев!"
+            ]
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id",
+            "description": "Optional model ID override if not specified in URL path",
+            "examples": [
+              "rubert-sentiment-conversational"
+            ]
+          },
+          "top_k": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 50.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top K",
+            "description": "Limit the number of ranked label scores returned",
+            "examples": [
+              3
+            ]
+          },
+          "model_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Model Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "model_ids"
+        ],
+        "title": "MultiProbeRequest"
+      },
+      "MultiProbeResponse": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ProbeResponse"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "title": "MultiProbeResponse"
+      },
+      "NamedEntity": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "start": {
+            "type": "integer",
+            "title": "Start"
+          },
+          "end": {
+            "type": "integer",
+            "title": "End"
+          },
+          "score": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "label",
+          "start",
+          "end",
+          "score"
+        ],
+        "title": "NamedEntity"
       },
       "ProbeBatchItem": {
         "properties": {
@@ -904,6 +1056,13 @@
             "examples": [
               false
             ]
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/NamedEntity"
+            },
+            "type": "array",
+            "title": "Entities"
           }
         },
         "type": "object",

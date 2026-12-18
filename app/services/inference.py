@@ -2,13 +2,15 @@ import sys
 import time
 import math
 import hashlib
+import json
+import logging
 from pathlib import Path
 from typing import List, Optional, Dict, Tuple
 import numpy as np
 
 from app.core.config import settings
 from app.schemas.model import ModelMetadata, ModelTaskType
-from app.schemas.probe import LabelScore, ProbeResponse
+from app.schemas.probe import LabelScore, ProbeResponse, NamedEntity
 
 
 def get_asset_path(rel_path: str) -> Path:
@@ -40,75 +42,109 @@ class InferenceService:
 
     def _init_onnx_models(self) -> None:
         """Pre-load local ONNX models for high-performance CPU inference."""
-        try:
-            import onnxruntime as ort
-            from tokenizers import Tokenizer
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
 
-            model_dir = get_asset_path("models/rubert_tiny_sentiment")
-            model_path = model_dir / "onnx" / "model_quantized.onnx"
-            if not model_path.exists():
-                model_path = model_dir / "onnx" / "model.onnx"
-            tokenizer_path = model_dir / "tokenizer.json"
-
-            if model_path.exists() and tokenizer_path.exists():
-                tokenizer = Tokenizer.from_file(str(tokenizer_path))
+        models = {
+            "rubert-sentiment-conversational": "rubert_tiny_sentiment",
+            "ner-wikineural-multi": "wikineural_ner",
+            "rubert-emotion-ru": "rubert_tiny2_emotion",
+        }
+        for model_id, directory in models.items():
+            try:
+                model_dir = get_asset_path(f"models/{directory}")
+                model_path = model_dir / "onnx" / "model_quantized.onnx"
+                if not model_path.exists():
+                    model_path = model_dir / "onnx" / "model.onnx"
+                tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
                 tokenizer.enable_truncation(max_length=512)
-
+                config = json.loads((model_dir / "config.json").read_text(encoding="utf-8"))
+                labels = {int(key): value for key, value in config["id2label"].items()}
+                if model_id == "rubert-emotion-ru":
+                    labels = {key: "neutral" if value == "no_emotion" else value for key, value in labels.items()}
                 opts = ort.SessionOptions()
                 opts.intra_op_num_threads = 2
                 opts.inter_op_num_threads = 1
                 opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-                session = ort.InferenceSession(
-                    str(model_path),
-                    sess_options=opts,
-                    providers=["CPUExecutionProvider"]
-                )
+                session = ort.InferenceSession(str(model_path), sess_options=opts, providers=["CPUExecutionProvider"])
+                self._onnx_sessions[model_id] = (session, tokenizer, labels)
+            except Exception:
+                logging.exception("Could not load bundled model %s", model_id)
 
-                # id2label for rubert-tiny-sentiment-balanced
-                id2label = {0: "negative", 1: "neutral", 2: "positive"}
-                self._onnx_sessions["rubert-sentiment-conversational"] = (session, tokenizer, id2label)
-        except Exception:
-            # Fall back gracefully if ONNX libraries or weights are absent
-            pass
+    def _encode_and_run(self, model_id: str, text: str):
+        session, tokenizer, labels = self._onnx_sessions[model_id]
+        enc = tokenizer.encode(text)
+        arrays = {
+            "input_ids": enc.ids,
+            "attention_mask": enc.attention_mask,
+            "token_type_ids": enc.type_ids,
+        }
+        feeds = {inp.name: np.array([arrays[inp.name]], dtype=np.int64) for inp in session.get_inputs()}
+        logits = session.run(None, feeds)[0][0]
+        return enc, labels, logits
 
     def _onnx_predict(self, model_id: str, text: str) -> Optional[List[LabelScore]]:
-        """Execute inference using the local ONNX runtime."""
         if model_id not in self._onnx_sessions:
             return None
+        _, labels, logits = self._encode_and_run(model_id, text)
+        if model_id == "rubert-emotion-ru":
+            probs = 1 / (1 + np.exp(-np.clip(logits, -80, 80)))
+        else:
+            exp = np.exp(logits - np.max(logits))
+            probs = exp / exp.sum()
+        result = [
+            LabelScore(label=labels[idx], score=round(float(prob), 4), percentage=round(float(prob) * 100, 2))
+            for idx, prob in enumerate(probs)
+        ]
+        return sorted(result, key=lambda score: score.score, reverse=True)
 
-        session, tokenizer, id2label = self._onnx_sessions[model_id]
-
-        enc = tokenizer.encode(text)
-        input_ids = np.array([enc.ids], dtype=np.int64)
-        attention_mask = np.array([enc.attention_mask], dtype=np.int64)
-        token_type_ids = np.array([enc.type_ids], dtype=np.int64)
-
-        input_names = [inp.name for inp in session.get_inputs()]
-        feeds = {"input_ids": input_ids, "attention_mask": attention_mask}
-        if "token_type_ids" in input_names:
-            feeds["token_type_ids"] = token_type_ids
-
-        outputs = session.run(None, feeds)[0]
-        logits = outputs[0]
-
-        # Numerically stable Softmax
-        exp = np.exp(logits - np.max(logits))
-        probs = exp / exp.sum()
-
-        result = []
-        for idx, prob in enumerate(probs):
-            label_name = id2label.get(idx, f"class_{idx}")
-            val = round(float(prob), 4)
-            result.append(
-                LabelScore(
-                    label=label_name,
-                    score=val,
-                    percentage=round(val * 100, 2)
-                )
-            )
-
-        result.sort(key=lambda x: x.score, reverse=True)
-        return result
+    def _ner_predict(self, model: ModelMetadata, text: str, top_k: Optional[int]) -> ProbeResponse:
+        if model.id not in self._onnx_sessions:
+            raise RuntimeError("Bundled WikiNeural model is unavailable.")
+        started = time.perf_counter()
+        enc, labels, logits = self._encode_and_run(model.id, text)
+        exp = np.exp(logits - np.max(logits, axis=-1, keepdims=True))
+        probabilities = exp / exp.sum(axis=-1, keepdims=True)
+        entities: list[NamedEntity] = []
+        current = None
+        for offset, row in zip(enc.offsets, probabilities):
+            start, end = offset
+            if start == end:
+                continue
+            idx = int(np.argmax(row))
+            tag, confidence = labels[idx], float(row[idx])
+            if tag == "O":
+                current = None
+                continue
+            prefix, _, label = tag.partition("-")
+            if not label:
+                label = prefix
+            if current is not None and current.label == label and prefix == "I":
+                current.end = end
+                current.text = text[current.start:end]
+                current.score = min(current.score, confidence)
+            else:
+                current = NamedEntity(text=text[start:end], label=label, start=start, end=end, score=confidence)
+                entities.append(current)
+        by_label = {}
+        for entity in entities:
+            by_label[entity.label] = max(by_label.get(entity.label, 0), entity.score)
+        scores = sorted(
+            (LabelScore(label=label, score=score, percentage=round(score * 100, 2)) for label, score in by_label.items()),
+            key=lambda score: score.score, reverse=True,
+        )
+        if not scores:
+            outside = list(labels.values()).index("O")
+            non_special = [row[outside] for offset, row in zip(enc.offsets, probabilities) if offset[0] != offset[1]]
+            confidence = float(np.mean(non_special)) if non_special else 1.0
+            scores = [LabelScore(label="O", score=confidence, percentage=round(confidence * 100, 2))]
+        return ProbeResponse(
+            model_id=model.id, text=text, primary_label=scores[0].label,
+            confidence=scores[0].score, scores=scores[:top_k] if top_k else scores,
+            latency_ms=round((time.perf_counter() - started) * 1000, 2),
+            tokens_count=sum(1 for offset in enc.offsets if offset[0] != offset[1]),
+            device="cpu (onnx)", is_mock=False, entities=entities,
+        )
 
     def _mock_predict(self, model: ModelMetadata, text: str) -> List[LabelScore]:
         """
@@ -228,6 +264,8 @@ class InferenceService:
             raise
 
     def probe(self, model: ModelMetadata, text: str, top_k: Optional[int] = None) -> ProbeResponse:
+        if model.task_type == ModelTaskType.NER:
+            return self._ner_predict(model, text, top_k)
         start_time = time.perf_counter()
 
         is_mock = True
@@ -244,8 +282,8 @@ class InferenceService:
             except Exception:
                 scores = None
 
-        if model.id == "rubert-sentiment-conversational" and scores is None:
-            raise RuntimeError("Встроенная модель RuBERT ONNX недоступна.")
+        if model.id in {"rubert-sentiment-conversational", "rubert-emotion-ru"} and scores is None:
+            raise RuntimeError("Встроенная модель ONNX недоступна.")
 
         # 2. HuggingFace Transformers pipeline (if explicitly configured)
         if scores is None and not settings.use_mock_inference:

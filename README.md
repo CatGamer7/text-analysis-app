@@ -3,10 +3,14 @@
 ## Запуск релиза Windows
 
 1. Установите Text Analysis из GitHub Releases. При запуске интерфейс поднимет FastAPI на `127.0.0.1:8000`.
-2. Выберите карточку **Анализ тональности**. Это встроенная модель ONNX для русскоязычной тональности. Она работает автономно. Другие модели из каталога в Windows-сборке используют деморежим.
+2. Отметьте одну или несколько карточек. В установщик входят RuBERT Tiny (тональность), WikiNeural multilingual NER (именованные сущности) и RuBERT Tiny2 CEDR (эмоции). Три модели работают локально на CPU. Прочие модели в API остаются в деморежиме.
 3. Введите текст или через режим **Файл** выберите CSV до 5 МБ с одним столбцом. Поддерживаются файлы с заголовком `text` (или без заголовка). Заключайте строки с запятыми, кавычками и переводами строк в CSV-кавычки. Результат включает распределение классов, примеры и выгрузку прогнозов по каждой записи.
 
-Доступны [Swagger UI](http://127.0.0.1:8000/docs) и [схема OpenAPI](http://127.0.0.1:8000/openapi.json). Для локальной сборки установите `requirements.txt` и PyInstaller, выполните `npm ci` в папке `frontend`, затем запустите `python packaging/build_all.py` из корня проекта.
+Доступны [Swagger UI](http://127.0.0.1:8000/docs) и [схема OpenAPI](http://127.0.0.1:8000/openapi.json). Список моделей и текст передаются в `POST /api/v1/probe/multi`. Критический путь описан в [docs/critical-path.md](docs/critical-path.md).
+
+Для воспроизведения сборки установите зависимости экспортера (`torch --index-url https://download.pytorch.org/whl/cpu`, `transformers==4.57.6`, `onnx`, `onnxruntime`, `numpy`) в отдельное окружение, выполните `python packaging/export_models.py`. Затем установите `requirements.txt` и PyInstaller в окружение сборки сервера, выполните `npm ci` в папке `frontend` и запустите `python packaging/build_all.py`.
+
+Источники моделей: [RuBERT Tiny](https://huggingface.co/cointegrated/rubert-tiny-sentiment-balanced), [WikiNeural multilingual NER](https://huggingface.co/Babelscape/wikineural-multilingual-ner) и [RuBERT Tiny2 CEDR](https://huggingface.co/seara/rubert-tiny2-russian-emotion-detection-cedr). Лицензии и ревизии - в [docs/model-sources.md](docs/model-sources.md).
 ## Краткое описание
 *Назначение*: Приложение предоставляет графический интерфейс для обработки пользовательских текстовых данных языковыми моделями. Встроенные модели заточены на анализ данных социальных медиа на русском и английском языках.
 

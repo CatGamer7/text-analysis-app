@@ -1,15 +1,34 @@
 import time
+from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, HTTPException, Path, status
 from app.schemas.probe import (
     ProbeBatchRequest,
     ProbeBatchResponse,
     ProbeRequest,
     ProbeResponse,
+    MultiProbeRequest,
+    MultiProbeResponse,
 )
 from app.services.inference import inference_service
 from app.services.model_registry import model_registry
 
 router = APIRouter()
+
+
+@router.post("/probe/multi", response_model=MultiProbeResponse,
+             summary="Analyze one text with multiple models")
+def probe_multiple(payload: MultiProbeRequest) -> MultiProbeResponse:
+    models = []
+    for model_id in payload.model_ids:
+        model = model_registry.get_model(model_id)
+        if model is None:
+            raise HTTPException(status_code=404, detail=f"Model '{model_id}' not found in registry.")
+        models.append(model)
+    with ThreadPoolExecutor(max_workers=min(3, len(models))) as pool:
+        results = list(pool.map(
+            lambda model: inference_service.probe(model, payload.text, payload.top_k), models
+        ))
+    return MultiProbeResponse(results=results)
 
 
 @router.post(

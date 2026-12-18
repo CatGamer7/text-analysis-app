@@ -1,0 +1,11 @@
+# Источники моделей
+
+| Модель | Источник | Примечание |
+|---|---|---|
+| RuBERT Tiny | https://huggingface.co/cointegrated/rubert-tiny-sentiment-balanced | Исходные веса из репозитория проекта |
+| WikiNeural multilingual NER | https://huggingface.co/Babelscape/wikineural-multilingual-ner | CC BY-NC-SA 4.0, ревизия bed6ee7a45d2827b6c90a4fd7983f0241ae0a5c1, преобразование в ONNX с квантованием MatMul |
+| RuBERT Tiny2 CEDR | https://huggingface.co/seara/rubert-tiny2-russian-emotion-detection-cedr | MIT, ревизия 927ce911c4343c6113859325ab76c6c3c473ff0f, преобразование в ONNX с квантованием MatMul |
+
+WikiNeural: Simone Tedeschi, Valentino Maiorca, Niccolò Campolungo, Francesco Cecconi, Roberto Navigli. WikiNEuRal: Combined Neural and Knowledge-based Silver Data Creation for Multilingual NER. Findings of EMNLP 2021. https://aclanthology.org/2021.findings-emnlp.215/
+
+Лицензия WikiNeural: https://creativecommons.org/licenses/by-nc-sa/4.0/. Встроенная производная ONNX-модель распространяется на тех же условиях.

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { runAnalysis, type AnalysisResult } from './backend'
+import { kindForModelId, runAnalysis, type AnalysisResult } from './backend'
 
 interface Model {
   id: string
@@ -28,7 +28,7 @@ const MODELS: Model[] = [
   {
     id: 'ner',
     title: 'Имена и названия в тексте',
-    description: 'Находит упоминания людей, организации и географицеских объектов',
+    description: 'Находит упоминания людей, организации и географических объектов',
     image: import.meta.env.BASE_URL + 'models/ner.png',
     example: {
       text: '«Анна Петрова представила результаты исследования в МГУ в Москве»',
@@ -57,7 +57,7 @@ interface Analysis {
   id: number
   title: string
   time: string
-  model: string
+  models: string[]
   mode: Mode
   text: string
   file: UploadedFile | null
@@ -70,7 +70,7 @@ function App() {
   const [errorMessage, setErrorMessage] = useState('')
   const CHAR_LIMIT = 10000
   const [expandedModels, setExpandedModels] = useState<string[]>([])
-  const [selectedModel, setSelectedModel] = useState<Model | null>(null)
+  const [selectedModels, setSelectedModels] = useState<string[]>([])
   const [mode, setMode] = useState<Mode>('text')
   const [text, setText] = useState('')
   const [file, setFile] = useState<UploadedFile | null>(null)
@@ -84,7 +84,7 @@ function App() {
 
   const isLoading = mode === 'file' && isRunning
   const isLoaded = file !== null && !file.failed && !isRunning
-  const canRun = !isRunning && selectedModel !== null && (mode === 'text' ? text.trim() !== '' : isLoaded)
+  const canRun = !isRunning && selectedModels.length > 0 && (mode === 'text' ? text.trim() !== '' : isLoaded)
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const chosen = e.target.files?.[0]
@@ -104,7 +104,7 @@ function App() {
       return
     }
 
-    if (!selectedModel) {
+    if (!selectedModels.length) {
       setErrorMessage('Выберите модель')
       return
     }
@@ -117,7 +117,7 @@ function App() {
     setProgress(0)
     let nextResult: AnalysisResult
     try {
-      nextResult = await runAnalysis(selectedModel.id, input, setProgress)
+      nextResult = await runAnalysis(selectedModels, input, setProgress)
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Не удалось выполнить анализ.')
       return
@@ -130,7 +130,7 @@ function App() {
       id,
       title: mode === 'text' ? text.trim().slice(0, 40) : (file?.name ?? ''),
       time: new Date().toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' }),
-      model: selectedModel?.title ?? '',
+      models: selectedModels,
       mode,
       text,
       file,
@@ -150,7 +150,7 @@ function App() {
     setErrorMessage('')
     setLimitMessage('')
     setCurrentId(null)
-    setSelectedModel(null)
+    setSelectedModels([])
     setExpandedModels([])
     setMode('text')
     setText('')
@@ -164,8 +164,7 @@ function App() {
     setErrorMessage('')
     setLimitMessage('')
     setCurrentId(item.id)
-    const foundModel = MODELS.find(m => m.title === item.model)
-    setSelectedModel(foundModel ?? null)
+    setSelectedModels(item.models)
     setMode(item.mode)
     setText(item.text)
     setFile(item.file)
@@ -200,16 +199,21 @@ function App() {
           <h2>Выберите тип анализа</h2>
           <div className="model-grid">
             {MODELS.map((model) => {
-              const isSelected = model.id === selectedModel?.id
+              const isSelected = selectedModels.includes(model.id)
               const isExpanded = expandedModels.includes(model.id)
               return (
                 <article
                   key={model.id}
                   className={`model-card${isSelected ? ' selected ' : ''}`}
-                  onClick={() => { if (!isRunning) setSelectedModel(model) }}
+                  onClick={() => {
+                    if (isRunning) return
+                    setSelectedModels(items => items.includes(model.id) ? items.filter(id => id !== model.id) : [...items, model.id])
+                  }}
                 >
                   <div className="model-card-top">
-                    <span className="model-radio" aria-hidden="true" />
+                    <input type="checkbox" className="model-checkbox" aria-label={model.title} checked={isSelected}
+                      disabled={isRunning} onClick={event => event.stopPropagation()}
+                      onChange={() => setSelectedModels(items => items.includes(model.id) ? items.filter(id => id !== model.id) : [...items, model.id])} />
                   </div>
                   <img className="model-image" src={model.image} alt={model.title} />
                   <h3 className="model-title" >{model.title}</h3>
@@ -272,15 +276,18 @@ function App() {
         {result && (
           <>
             <h2>Статистика запроса</h2>
-            <section className="results">
-              {result.cards.map(({ title, lines }, index) => (
+            {result.groups.map(group => <div key={group.modelId}>
+              <h3>{MODELS.find(model => model.id === kindForModelId(group.modelId))?.title ?? group.modelId}</h3>
+              <section className="results">
+              {group.cards.map(({ title, lines }, index) => (
                 <article key={title} className={index === 2 ? 'tall' : ''}>
                   <h3>{title}</h3>
                   <ul>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul>
-                  {index === 0 && result.download && <a className="download-link" href={result.download} download>Скачать готовый CSV</a>}
+                  {index === 0 && group.download && <a className="download-link" href={group.download} download>Скачать готовый CSV</a>}
                 </article>
               ))}
-            </section>
+              </section>
+            </div>)}
           </>
         )}
 

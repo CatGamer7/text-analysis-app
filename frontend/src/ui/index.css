@@ -524,3 +524,4 @@ h2 {
   font-size: 14px;
   font-weight: 600;
 }
+.model-checkbox { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--base); }

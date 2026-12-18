@@ -1,0 +1,38 @@
+============================= test session starts =============================
+platform win32 -- Python 3.13.14, pytest-9.2.0, pluggy-1.7.0 -- .\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: .
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 20 items
+
+tests/test_health.py::test_health_check PASSED                           [  5%]
+tests/test_models.py::test_list_models PASSED                            [ 10%]
+tests/test_models.py::test_filter_models_by_task_and_language PASSED     [ 15%]
+tests/test_models.py::test_get_single_model PASSED                       [ 20%]
+tests/test_models.py::test_get_nonexistent_model PASSED                  [ 25%]
+tests/test_multi_models.py::test_three_bundled_models_and_entities PASSED [ 30%]
+tests/test_multi_models.py::test_multi_rejects_duplicate_and_unknown_models PASSED [ 35%]
+tests/test_multi_models.py::test_ner_csv_has_entities_and_progress PASSED [ 40%]
+tests/test_onnx_sentiment.py::test_onnx_inference_real_predictions PASSED [ 45%]
+tests/test_probe.py::test_probe_model_path_endpoint PASSED               [ 50%]
+tests/test_probe.py::test_probe_generic_endpoint PASSED                  [ 55%]
+tests/test_probe.py::test_probe_nonexistent_model PASSED                 [ 60%]
+tests/test_probe.py::test_probe_batch_endpoint PASSED                    [ 65%]
+tests/test_probe.py::test_scratch_probe_validation PASSED                [ 70%]
+tests/test_tasks.py::test_upload_and_process_csv PASSED                  [ 75%]
+tests/test_tasks.py::test_header_only_is_rejected PASSED                 [ 80%]
+tests/test_tasks.py::test_upload_nonexistent_model PASSED                [ 85%]
+tests/test_tasks.py::test_upload_invalid_file_extension PASSED           [ 90%]
+tests/test_tasks.py::test_upload_empty_csv PASSED                        [ 95%]
+tests/test_tasks.py::test_get_nonexistent_task PASSED                    [100%]
+
+============================== warnings summary ===============================
+tests/test_tasks.py::test_header_only_is_rejected
+tests/test_tasks.py::test_upload_empty_csv
+  .\.venv\Lib\site-packages\fastapi\routing.py:388: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+    return await dependant.call(**values)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 20 passed, 2 warnings in 4.75s ========================

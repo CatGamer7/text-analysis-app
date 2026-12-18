@@ -35,6 +35,14 @@ class ProbeRequest(BaseModel):
         return v
 
 
+class NamedEntity(BaseModel):
+    text: str
+    label: str
+    start: int
+    end: int
+    score: float = Field(ge=0, le=1)
+
+
 class ProbeResponse(BaseModel):
     model_id: str = Field(..., description="ID of the model that executed the inference", examples=["rubert-sentiment-conversational"])
     text: str = Field(..., description="Analyzed input text")
@@ -45,6 +53,22 @@ class ProbeResponse(BaseModel):
     tokens_count: int = Field(..., description="Estimated or actual token count of input", examples=[9])
     device: str = Field("cpu", description="Compute device used for inference (cpu / cuda)", examples=["cpu"])
     is_mock: bool = Field(False, description="Flag indicating if inference was simulated via mock engine", examples=[False])
+    entities: List[NamedEntity] = Field(default_factory=list)
+
+
+class MultiProbeRequest(ProbeRequest):
+    model_ids: List[str] = Field(min_length=1, max_length=10)
+
+    @field_validator("model_ids")
+    @classmethod
+    def unique_model_ids(cls, values: List[str]) -> List[str]:
+        if len(set(values)) != len(values) or any(not value.strip() for value in values):
+            raise ValueError("Model identifiers must be unique and non-empty.")
+        return values
+
+
+class MultiProbeResponse(BaseModel):
+    results: List[ProbeResponse]
 
 
 class ProbeBatchItem(BaseModel):

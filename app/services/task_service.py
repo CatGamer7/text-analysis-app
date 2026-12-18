@@ -136,12 +136,13 @@ class FileTaskService:
                     "predicted_label",
                     "confidence",
                     "confidence_percentage",
-                    "probabilities_json"
+                    "probabilities_json",
+                    "entities_json"
                 ])
 
                 for idx, text in enumerate(texts):
                     # Perform inference
-                    probe = inference_service.probe(model=model, text=text)
+                    probe = await asyncio.to_thread(inference_service.probe, model=model, text=text)
                     scores_dict = {s.label: s.percentage for s in probe.scores}
                     
                     writer.writerow([
@@ -149,7 +150,8 @@ class FileTaskService:
                         probe.primary_label,
                         round(probe.confidence, 4),
                         f"{round(probe.confidence * 100, 2)}%",
-                        json.dumps(scores_dict, ensure_ascii=False)
+                        json.dumps(scores_dict, ensure_ascii=False),
+                        json.dumps([entity.model_dump() for entity in probe.entities], ensure_ascii=False)
                     ])
 
                     processed = idx + 1

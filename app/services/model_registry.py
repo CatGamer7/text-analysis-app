@@ -12,6 +12,18 @@ class ModelRegistry:
     def _initialize_default_catalog(self) -> None:
         defaults = [
             ModelMetadata(
+                id="ner-wikineural-multi",
+                name="WikiNeural multilingual NER",
+                description="Распознавание именованных сущностей: люди, организации, места и другие имена.",
+                task_type=ModelTaskType.NER,
+                languages=["ru", "en"],
+                labels=["PER", "ORG", "LOC", "MISC", "O"],
+                hf_repo_id="Babelscape/wikineural-multilingual-ner",
+                max_sequence_length=512,
+                default_sample_text="Анна Петрова представила проект в МГУ в Москве.",
+                status=ModelStatus.READY,
+            ),
+            ModelMetadata(
                 id="rubert-sentiment-conversational",
                 name="RuBERT Conversational Sentiment (Russian)",
                 description="Анализ тональности русскоязычных текстов социальных сетей на базе RuBERT conversational (ONNX).",
@@ -66,7 +78,7 @@ class ModelRegistry:
                 task_type=ModelTaskType.EMOTION,
                 languages=["ru"],
                 labels=["neutral", "joy", "sadness", "anger", "fear", "surprise"],
-                hf_repo_id="AnReal/rubert-tiny2-russian-emotion-detection",
+                hf_repo_id="seara/rubert-tiny2-russian-emotion-detection-cedr",
                 max_sequence_length=512,
                 default_sample_text="Я так рад, что наконец-то удалось завершить это исследование!",
                 status=ModelStatus.READY
