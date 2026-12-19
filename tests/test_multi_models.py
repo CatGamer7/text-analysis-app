@@ -33,6 +33,21 @@ def test_multi_rejects_duplicate_and_unknown_models():
             assert response.status_code == expected
 
 
+def test_select_two_real_sentiment_models():
+    with TestClient(app) as client:
+        selected = ["rubert-sentiment-conversational", "rubert-tiny2-sentiment"]
+        health = client.get("/api/v1/health").json()
+        assert set(selected) <= set(health["bundled_models"])
+        response = client.post("/api/v1/probe/multi", json={
+            "text": "Отличный проект, я очень доволен результатом!",
+            "model_ids": selected,
+        })
+        assert response.status_code == 200
+        results = response.json()["results"]
+        assert [result["model_id"] for result in results] == selected
+        assert all(not result["is_mock"] for result in results)
+
+
 def test_ner_csv_has_entities_and_progress():
     with TestClient(app) as client:
         source = io.StringIO()

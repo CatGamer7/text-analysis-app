@@ -1,11 +1,20 @@
 const API = 'http://127.0.0.1:8000/api/v1'
 
-const MODEL_IDS: Record<string, string> = {
-  sentiment: 'rubert-sentiment-conversational',
-  emotion: 'rubert-emotion-ru',
-  ner: 'ner-wikineural-multi',
+export interface CatalogModel {
+  id: string
+  name: string
+  task_type: string
+  languages: string[]
+  hf_repo_id?: string
+  bundled: boolean
 }
-export const kindForModelId = (id: string) => Object.keys(MODEL_IDS).find(kind => MODEL_IDS[kind] === id)
+
+export async function getModelCatalog(): Promise<CatalogModel[]> {
+  const [catalogResponse, healthResponse] = await Promise.all([request('/models'), request('/health')])
+  const catalog: { items: Omit<CatalogModel, 'bundled'>[] } = await catalogResponse.json()
+  const health: { bundled_models: string[] } = await healthResponse.json()
+  return catalog.items.map(model => ({ ...model, bundled: health.bundled_models.includes(model.id) }))
+}
 const LABELS: Record<string, string> = {
   positive: 'Положительная', neutral: 'Нейтральная', negative: 'Отрицательная',
   PER: 'Люди', ORG: 'Организации', LOC: 'Места', MISC: 'Прочее', O: 'Без сущностей',
@@ -61,7 +70,7 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
 }
 
 function formatProbe(result: Probe): ModelResult {
-  const isNer = result.model_id === MODEL_IDS.ner
+  const isNer = result.model_id === 'ner-wikineural-multi'
   return { modelId: result.model_id, cards: [
     { title: isNer ? 'Именованные сущности' : 'Прогноз модели', lines: isNer
       ? (result.entities.length ? result.entities.map(entity => `${entity.text} · ${labelName(entity.label)} · ${percent(entity.score)}`) : ['Сущности не найдены'])
@@ -73,8 +82,7 @@ function formatProbe(result: Probe): ModelResult {
   ] }
 }
 
-export async function runAnalysis(kinds: string[], input: string | File, updateProgress: (progress: number) => void): Promise<AnalysisResult> {
-  const modelIds = kinds.map(kind => MODEL_IDS[kind])
+export async function runAnalysis(modelIds: string[], input: string | File, updateProgress: (progress: number) => void): Promise<AnalysisResult> {
   if (typeof input === 'string') {
     const response = await request('/probe/multi', {
       method: 'POST',

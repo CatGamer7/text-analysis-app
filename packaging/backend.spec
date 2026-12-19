@@ -38,7 +38,7 @@ hidden_imports += collect_submodules("tokenizers")
 datas = [
     (str(BASE_DIR / "docs"), "docs"),
 ]
-for name in ("rubert_tiny_sentiment", "wikineural_ner", "rubert_tiny2_emotion"):
+for name in ("rubert_tiny_sentiment", "wikineural_ner", "rubert_tiny2_emotion", "rubert_tiny2_sentiment"):
     source = BASE_DIR / "models" / name
     for filename in ("config.json", "tokenizer.json", "source.txt"):
         if (source / filename).exists():

@@ -25,7 +25,7 @@ class ModelRegistry:
             ),
             ModelMetadata(
                 id="rubert-sentiment-conversational",
-                name="RuBERT Conversational Sentiment (Russian)",
+                name="RuBERT Tiny Sentiment",
                 description="Анализ тональности русскоязычных текстов социальных сетей на базе RuBERT conversational (ONNX).",
                 task_type=ModelTaskType.SENTIMENT,
                 languages=["ru"],
@@ -37,8 +37,8 @@ class ModelRegistry:
             ),
             ModelMetadata(
                 id="rubert-tiny2-sentiment",
-                name="RuBERT Tiny2 Sentiment (230MB)",
-                description="Анализ тональности русскоязычных текстов на базе полной модели RuBERT-tiny2 (~230 МБ).",
+                name="RuBERT Tiny2 Sentiment",
+                description="Анализ тональности русскоязычных текстов на базе RuBERT Tiny2 (ONNX).",
                 task_type=ModelTaskType.SENTIMENT,
                 languages=["ru"],
                 labels=["neutral", "positive", "negative"],
@@ -73,7 +73,7 @@ class ModelRegistry:
             ),
             ModelMetadata(
                 id="rubert-emotion-ru",
-                name="RuBERT Emotion Classifier (Russian)",
+                name="RuBERT Tiny2 CEDR Emotion",
                 description="Классификация базовых эмоций в русскоязычном пользовательском контенте.",
                 task_type=ModelTaskType.EMOTION,
                 languages=["ru"],

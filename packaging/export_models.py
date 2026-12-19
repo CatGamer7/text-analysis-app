@@ -13,6 +13,8 @@ SOURCES = (
      "bed6ee7a45d2827b6c90a4fd7983f0241ae0a5c1", AutoModelForTokenClassification),
     ("rubert_tiny2_emotion", "seara/rubert-tiny2-russian-emotion-detection-cedr",
      "927ce911c4343c6113859325ab76c6c3c473ff0f", AutoModelForSequenceClassification),
+    ("rubert_tiny2_sentiment", "seara/rubert-tiny2-russian-sentiment",
+     "ad9be38671d4444945734cce7cdaadacc5002cc4", AutoModelForSequenceClassification),
 )
 
 

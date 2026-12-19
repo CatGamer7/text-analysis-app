@@ -3,6 +3,7 @@
 | Модель | Источник | Примечание |
 |---|---|---|
 | RuBERT Tiny | https://huggingface.co/cointegrated/rubert-tiny-sentiment-balanced | Исходные веса из репозитория проекта |
+| RuBERT Tiny2 Sentiment | https://huggingface.co/seara/rubert-tiny2-russian-sentiment | MIT, ревизия ad9be38671d4444945734cce7cdaadacc5002cc4, ONNX с 4-битным квантованием MatMul и Gather |
 | WikiNeural multilingual NER | https://huggingface.co/Babelscape/wikineural-multilingual-ner | CC BY-NC-SA 4.0, ревизия bed6ee7a45d2827b6c90a4fd7983f0241ae0a5c1, ONNX с 4-битным квантованием MatMul и Gather |
 | RuBERT Tiny2 CEDR | https://huggingface.co/seara/rubert-tiny2-russian-emotion-detection-cedr | MIT, ревизия 927ce911c4343c6113859325ab76c6c3c473ff0f, ONNX с 4-битным квантованием MatMul и Gather |
 

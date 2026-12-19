@@ -47,6 +47,7 @@ class InferenceService:
 
         models = {
             "rubert-sentiment-conversational": "rubert_tiny_sentiment",
+            "rubert-tiny2-sentiment": "rubert_tiny2_sentiment",
             "ner-wikineural-multi": "wikineural_ner",
             "rubert-emotion-ru": "rubert_tiny2_emotion",
         }
@@ -282,7 +283,7 @@ class InferenceService:
             except Exception:
                 scores = None
 
-        if model.id in {"rubert-sentiment-conversational", "rubert-emotion-ru"} and scores is None:
+        if model.id in {"rubert-sentiment-conversational", "rubert-tiny2-sentiment", "rubert-emotion-ru"} and scores is None:
             raise RuntimeError("Встроенная модель ONNX недоступна.")
 
         # 2. HuggingFace Transformers pipeline (if explicitly configured)

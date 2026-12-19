@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { kindForModelId, runAnalysis, type AnalysisResult } from './backend'
+import { useEffect, useRef, useState } from 'react'
+import { getModelCatalog, runAnalysis, type AnalysisResult, type CatalogModel } from './backend'
 
 interface Model {
   id: string
@@ -71,6 +71,8 @@ function App() {
   const CHAR_LIMIT = 10000
   const [expandedModels, setExpandedModels] = useState<string[]>([])
   const [selectedModels, setSelectedModels] = useState<string[]>([])
+  const [catalog, setCatalog] = useState<CatalogModel[]>([])
+  const [catalogError, setCatalogError] = useState(false)
   const [mode, setMode] = useState<Mode>('text')
   const [text, setText] = useState('')
   const [file, setFile] = useState<UploadedFile | null>(null)
@@ -81,6 +83,41 @@ function App() {
   const [history, setHistory] = useState<Analysis[]>([])
   const [currentId, setCurrentId] = useState<number | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    let active = true
+    let timer: ReturnType<typeof setTimeout>
+    async function load() {
+      try {
+        const models = await getModelCatalog()
+        if (active) {
+          setCatalog(models)
+          setCatalogError(false)
+          timer = setTimeout(load, 4000)
+        }
+      } catch {
+        if (active) {
+          setCatalogError(true)
+          timer = setTimeout(load, 2000)
+        }
+      }
+    }
+    void load()
+    return () => { active = false; clearTimeout(timer) }
+  }, [])
+
+  function toggleModel(id: string) {
+    setSelectedModels(items => items.includes(id) ? items.filter(item => item !== id) : [...items, id])
+  }
+
+  function toggleCategory(options: CatalogModel[]) {
+    setSelectedModels(items => {
+      const ids = options.map(option => option.id)
+      if (items.some(id => ids.includes(id))) return items.filter(id => !ids.includes(id))
+      const first = options.find(option => option.bundled) ?? options[0]
+      return first ? [...items, first.id] : items
+    })
+  }
 
   const isLoading = mode === 'file' && isRunning
   const isLoaded = file !== null && !file.failed && !isRunning
@@ -196,10 +233,12 @@ function App() {
 
       <main className="content">
         <section className="model-picker">
-          <h2>Выберите тип анализа</h2>
+          <h2>Выберите типы анализа и модели</h2>
+          {!catalog.length && <p className="model-catalog-status">{catalogError ? 'Ожидание запуска локального API…' : 'Загрузка каталога моделей…'}</p>}
           <div className="model-grid">
             {MODELS.map((model) => {
-              const isSelected = selectedModels.includes(model.id)
+              const options = catalog.filter(option => option.task_type === model.id)
+              const isSelected = options.some(option => selectedModels.includes(option.id))
               const isExpanded = expandedModels.includes(model.id)
               return (
                 <article
@@ -207,17 +246,29 @@ function App() {
                   className={`model-card${isSelected ? ' selected ' : ''}`}
                   onClick={() => {
                     if (isRunning) return
-                    setSelectedModels(items => items.includes(model.id) ? items.filter(id => id !== model.id) : [...items, model.id])
+                    toggleCategory(options)
                   }}
                 >
                   <div className="model-card-top">
                     <input type="checkbox" className="model-checkbox" aria-label={model.title} checked={isSelected}
-                      disabled={isRunning} onClick={event => event.stopPropagation()}
-                      onChange={() => setSelectedModels(items => items.includes(model.id) ? items.filter(id => id !== model.id) : [...items, model.id])} />
+                      disabled={isRunning || !options.length} onClick={event => event.stopPropagation()}
+                      onChange={() => toggleCategory(options)} />
                   </div>
                   <img className="model-image" src={model.image} alt={model.title} />
                   <h3 className="model-title" >{model.title}</h3>
                   <p className="model-description">{model.description}</p>
+                  {options.length > 0 && (
+                    <fieldset className="model-options" onClick={event => event.stopPropagation()}>
+                      <legend>Модели</legend>
+                      {options.map(option => (
+                        <label key={option.id} className="model-option">
+                          <input type="checkbox" checked={selectedModels.includes(option.id)}
+                            disabled={isRunning} onChange={() => toggleModel(option.id)} />
+                          <span><span>{option.name}</span><small>{option.languages.join(', ').toUpperCase()} · {option.bundled ? 'Локальная ONNX' : 'Деморежим'}</small></span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
                   <button
                     className="model-toggle"
                     onClick={(e) => {
@@ -277,7 +328,7 @@ function App() {
           <>
             <h2>Статистика запроса</h2>
             {result.groups.map(group => <div key={group.modelId}>
-              <h3>{MODELS.find(model => model.id === kindForModelId(group.modelId))?.title ?? group.modelId}</h3>
+              <h3>{catalog.find(model => model.id === group.modelId)?.name ?? group.modelId}</h3>
               <section className="results">
               {group.cards.map(({ title, lines }, index) => (
                 <article key={title} className={index === 2 ? 'tall' : ''}>
@@ -292,6 +343,9 @@ function App() {
         )}
 
         <section className="composer">
+          <div className="model-catalog-status" aria-live="polite">
+            {selectedModels.length ? `Выбрано моделей: ${selectedModels.length} · ${selectedModels.map(id => catalog.find(model => model.id === id)?.name ?? id).join(', ')}` : 'Выберите модели для анализа'}
+          </div>
           <div className="composer-top">
             <div className="mode-switch">
               <button className={mode === 'text' ? 'active' : ''} disabled={isRunning} onClick={() => setMode('text')}>
